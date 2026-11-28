@@ -64,6 +64,9 @@ public class Ragdoll : MonoBehaviour
     public void DeactivateRagdoll()
     {
         IsActive = false;
+        foreach (var pair in startOverlaps)
+            if (pair.Key != null && pair.Value != null) Physics.IgnoreCollision(pair.Key, pair.Value, false);
+        startOverlaps.Clear();
         // respawn: put every simulated bone back where the skeleton expects it (no stretched first frame)
         if (bindPos != null)
             for (int i = 0; i < rigidBodies.Length; i++) { rigidBodies[i].transform.localPosition = bindPos[i]; rigidBodies[i].transform.localRotation = bindRot[i]; }
@@ -93,6 +96,7 @@ public class Ragdoll : MonoBehaviour
         IsActive = true;
         activatedAt = Time.time;
         RebaseJoints();
+        IgnoreStartOverlaps();
         foreach (var rigidBody in rigidBodies)
         {
             rigidBody.position = rigidBody.transform.position; // start the simulation from the pose of death
@@ -119,6 +123,27 @@ public class Ragdoll : MonoBehaviour
             j.connectedBody = null; // re-assigning re-initialises the joint frame (limits) from the current pose
             j.connectedBody = cb;
         }
+    }
+
+    readonly List<KeyValuePair<Collider, Collider>> startOverlaps = new List<KeyValuePair<Collider, Collider>>();
+
+    /// <summary>Bones that are inside each other in the pose of death (a forearm lying against a wide belly) would be
+    /// thrown apart when physics starts: such pairs do not collide for this death. Jointed bones already ignore
+    /// each other.</summary>
+    void IgnoreStartOverlaps()
+    {
+        Physics.SyncTransforms();
+        for (int i = 0; i < boneColliders.Length; i++)
+            for (int k = i + 1; k < boneColliders.Length; k++)
+            {
+                Collider a = boneColliders[i], b = boneColliders[k];
+                if (a == null || b == null || !a.enabled || !b.enabled) continue;
+                if (Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out _, out float depth) && depth > 0.01f)
+                {
+                    Physics.IgnoreCollision(a, b, true);
+                    startOverlaps.Add(new KeyValuePair<Collider, Collider>(a, b));
+                }
+            }
     }
 
     public void ApplyForce(Vector3 direc)

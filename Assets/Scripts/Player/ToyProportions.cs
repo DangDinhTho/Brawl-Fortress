@@ -129,6 +129,15 @@ public class ToyProportions : MonoBehaviour
     [Tooltip("Seconds between blinks (min, max).")]
     public Vector2 blinkEvery = new Vector2(2.2f, 4.8f);
     public float blinkTime = 0.16f;
+    [Header("Mouth (menu)")]
+    [Tooltip("Blend shape of blinkRenderer that closes the mouth. In the menu the open mouth closes for a moment now and then, like the blink; never in a match.")]
+    public string mouthShape = "MouthClose";
+    [Tooltip("Seconds the mouth stays open between two closings (min, max).")]
+    public Vector2 mouthEvery = new Vector2(4f, 9f);
+    [Tooltip("Seconds the mouth stays closed (min, max).")]
+    public Vector2 mouthHold = new Vector2(1.2f, 2.8f);
+    [Tooltip("Seconds it takes to close, and to open again.")]
+    public float mouthTime = 0.22f;
     public Transform gripUpperArm;
     public Transform gripLowerArm;
     public Transform gripHand;
@@ -249,7 +258,29 @@ public class ToyProportions : MonoBehaviour
     private void LateUpdate()
     {
         Apply();
-        if (showcase) Blink();
+        if (showcase) { Blink(); Mouth(); }
+    }
+
+    private int mouthIndex = -2;
+    private int mouthState;     // 0 open, 1 closing, 2 closed, 3 opening
+    private float mouthUntil;   // when the current state ends
+
+    private void Mouth()
+    {
+        if (blinkRenderer == null || blinkRenderer.sharedMesh == null) return;
+        if (mouthIndex == -2) mouthIndex = blinkRenderer.sharedMesh.GetBlendShapeIndex(mouthShape);
+        if (mouthIndex < 0) return;
+        float now = Time.time;
+        if (mouthUntil <= 0f) mouthUntil = now + Random.Range(mouthEvery.x, mouthEvery.y);
+        float move = Mathf.Max(mouthTime, 0.01f);
+        if (now >= mouthUntil)
+        {
+            mouthState = (mouthState + 1) % 4;
+            mouthUntil = now + (mouthState == 0 ? Random.Range(mouthEvery.x, mouthEvery.y) : mouthState == 2 ? Random.Range(mouthHold.x, mouthHold.y) : move);
+        }
+        float left = Mathf.Clamp01((mouthUntil - now) / move);
+        float closed = mouthState == 0 ? 0f : mouthState == 2 ? 1f : mouthState == 1 ? 1f - left : left;
+        blinkRenderer.SetBlendShapeWeight(mouthIndex, Mathf.SmoothStep(0f, 1f, closed) * 100f);
     }
 
     private void Blink()

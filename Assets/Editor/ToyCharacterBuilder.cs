@@ -710,6 +710,64 @@ public static class ToyCharacterBuilder
         return r;
     }
 
+    /// <summary>The ragdoll's colliders come from the old character (a thin body, other limb lengths): they are sized
+    /// again from the toy's own meshes. Call while the skeleton is in the meshes' bind pose. Every vertex goes to the
+    /// nearest bone up its chain that has a Rigidbody (the hand to the forearm, the foot to the shin, spine 0 / 1 and
+    /// what the body wears to the pelvis...); the collider keeps its type and axis and takes the vertices' extent,
+    /// a little smaller than the mesh so that neighbouring bodies do not start inside each other.</summary>
+    static string FitRagdoll(GameObject root, List<SkinnedMeshRenderer> renderers)
+    {
+        var points = new Dictionary<Transform, List<Vector3>>();
+        foreach (var rb in root.GetComponentsInChildren<Rigidbody>(true)) points[rb.transform] = new List<Vector3>();
+        if (points.Count == 0) return "no ragdoll bodies";
+        foreach (var smr in renderers)
+        {
+            var mesh = smr.sharedMesh; var verts = mesh.vertices; var weights = mesh.boneWeights; var bones = smr.bones;
+            var owner = new Transform[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                Transform t = bones[i];
+                while (t != null && !points.ContainsKey(t)) t = t.parent;
+                owner[i] = t;
+            }
+            Matrix4x4 toWorld = smr.transform.localToWorldMatrix;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Transform o = owner[weights[i].boneIndex0];
+                if (o != null) points[o].Add(o.InverseTransformPoint(toWorld.MultiplyPoint3x4(verts[i])));
+            }
+        }
+        Func<List<float>, float, float> at = (sorted, q) => sorted[Mathf.Clamp(Mathf.RoundToInt(q * (sorted.Count - 1)), 0, sorted.Count - 1)];
+        const float Shrink = 0.86f;
+        string log = "";
+        foreach (var kv in points)
+        {
+            var p = kv.Value; Transform bone = kv.Key;
+            if (p.Count < 12) { log += " " + bone.name + ":kept(" + p.Count + " verts)"; continue; }
+            var axis = new List<float>[3];
+            for (int a = 0; a < 3; a++) { axis[a] = p.Select(v => v[a]).ToList(); axis[a].Sort(); }
+            Vector3 lo = new Vector3(at(axis[0], 0.03f), at(axis[1], 0.03f), at(axis[2], 0.03f)), hi = new Vector3(at(axis[0], 0.97f), at(axis[1], 0.97f), at(axis[2], 0.97f));
+            Vector3 mid = (lo + hi) * 0.5f;
+            var col = bone.GetComponent<Collider>();
+            if (col is BoxCollider box) { box.center = mid; box.size = (hi - lo) * Shrink; }
+            else if (col is CapsuleCollider cap)
+            {
+                int d = cap.direction, u = (d + 1) % 3, w = (d + 2) % 3;
+                var away = p.Select(v => Mathf.Sqrt((v[u] - mid[u]) * (v[u] - mid[u]) + (v[w] - mid[w]) * (v[w] - mid[w]))).ToList(); away.Sort();
+                float radius = at(away, 0.8f) * Shrink;
+                cap.center = mid; cap.radius = radius; cap.height = Mathf.Max(hi[d] - lo[d], radius * 2f);
+            }
+            else if (col is SphereCollider sphere)
+            {
+                var away = p.Select(v => (v - mid).magnitude).ToList(); away.Sort();
+                sphere.center = mid; sphere.radius = at(away, 0.8f) * Shrink;
+            }
+            else { log += " " + bone.name + ":no collider"; continue; }
+            log += " " + bone.name + ":" + p.Count;
+        }
+        return "ragdoll fitted:" + log;
+    }
+
     static void SetLocal(Transform t, Matrix4x4 local)
     {
         Matrix4x4 r = Rot3(local);
@@ -873,6 +931,7 @@ public static class ToyCharacterBuilder
 
             var restLocal = rest.Keys.ToDictionary(k => k, k => localOf(k, rest));
             foreach (var kv in restLocal) SetLocal(all[kv.Key], kv.Value);
+            string ragdollLog = FitRagdoll(root, newRenderers.OfType<SkinnedMeshRenderer>().ToList()); // while the skeleton stands in the meshes' bind pose
             if (lodGroup != null) { lodGroup.SetLODs(new[] { new LOD(0f, newRenderers.ToArray()) }); lodGroup.RecalculateBounds(); }
 
             // clips: <name>.clips.json lists them, <name>.clips.bin holds a 3x4 matrix per frame and bone (float32)
@@ -1016,7 +1075,7 @@ public static class ToyCharacterBuilder
             foreach (Transform t in all.Values) if (t.name.StartsWith("bip_")) t.localScale = Vector3.one;
             PrefabUtility.SaveAsPrefabAsset(root, outPath);
             AssetDatabase.SaveAssets();
-            return $"built {outPath}: {totalVerts} verts, {rest.Count} bones, {clipCount} clips, NOT retargeted: [{unmatched}], keys {keysKept} of {keysAll}, fit residual {residual:E2}, unit {unit:F4}, prefab pose vs bind {poseDeviation:F1} deg, clip check:{check}";
+            return $"built {outPath}: {totalVerts} verts, {rest.Count} bones, {clipCount} clips, NOT retargeted: [{unmatched}], keys {keysKept} of {keysAll}, fit residual {residual:E2}, unit {unit:F4}, prefab pose vs bind {poseDeviation:F1} deg, clip check:{check}" + " | " + ragdollLog;
         }
         finally
         {
