@@ -3,6 +3,11 @@
 // A translucent team-coloured disc that is strongest at its edge and fades towards the centre (pow falloff), with a thin
 // light rim on the edge and a soft anti-aliased border. No dark outline (Tho: Brawl Stars has none).
 // Optional dashes on the rim (hidden in a bush, sentry range), reload arc just outside (off) and glow (healed / boss).
+// Depth (Nov 2026, Tho: the disc at 7 cm sliced through the boots): the quad lies just above the feet (FootRing.HeightOffset
+// 0.02) and its vertices are pulled _DepthPull metres towards the camera along their own eye ray (same pixel, nearer
+// depth), so it wins the depth test against the opaque ground surfaces a few cm up (Swamp bog / Savanna pond at 0.048,
+// torii slabs, rail sleepers at 0.08). The characters, weapons and buildings (FlatKit "Stylized Surface With Outline")
+// write stencil bit 64, and the ring skips those pixels: it never paints over legs, however large the pull.
 Shader "BrawlFortress/FootRing"
 {
     Properties
@@ -22,6 +27,7 @@ Shader "BrawlFortress/FootRing"
         _ArcColor ("Reload arc colour", Color) = (1, 1, 1, 1)
         _Glow ("Glow 0..1", Range(0, 1)) = 0
         _GlowColor ("Glow colour", Color) = (0.5, 1, 0.6, 1)
+        _DepthPull ("Depth pull towards the camera (m)", Range(0, 0.3)) = 0.1
     }
     SubShader
     {
@@ -30,6 +36,7 @@ Shader "BrawlFortress/FootRing"
         ZWrite Off
         Cull Off
         Offset -1, -1
+        Stencil { Ref 64 ReadMask 64 Comp NotEqual }   // not on characters / buildings (FlatKit outline shader writes 64)
         Pass
         {
             CGPROGRAM
@@ -38,9 +45,19 @@ Shader "BrawlFortress/FootRing"
             #include "UnityCG.cginc"
             fixed4 _Color, _ArcColor, _GlowColor;
             half _FillAlpha, _CenterFill, _Falloff, _RingR, _Width, _RimAlpha, _Dashed, _DashCount, _Progress, _Glow;
+            float _DepthPull;
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            v2f vert (appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv * 2 - 1; return o; }
+            v2f vert (appdata v)
+            {
+                v2f o;
+                float3 vp = UnityObjectToViewPos(v.vertex.xyz);          // camera at the origin
+                float len = max(length(vp), 1e-4);
+                vp *= max(len - _DepthPull, len * 0.5) / len;            // slide along the eye ray: same pixel, nearer depth
+                o.pos = mul(UNITY_MATRIX_P, float4(vp, 1));
+                o.uv = v.uv * 2 - 1;
+                return o;
+            }
 
             half band(half d, half r, half w, half aa) { return 1 - smoothstep(w * 0.5 - aa, w * 0.5 + aa, abs(d - r)); }
 

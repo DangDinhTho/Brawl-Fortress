@@ -93,9 +93,10 @@ public class SentryLevelController : MonoBehaviour
                 }
                 damageObject.damage = UnityEngine.Random.Range(minDamage, maxDamage);
                 damageObject.isOwner = sentryController.photonView.IsMine;
+                Transform sp = shotPoints[currentShotpoint];
+                Quaternion shotRot = ShotRotation(sp);
                 PoolingEntry currentBullet = ObjectPooling.Instance.Instantiate(_bulletId.ToString(),
-                    shotPoints[currentShotpoint].position, shotPoints[currentShotpoint].rotation,
-                    shotPoints[currentShotpoint].forward, damageObject);
+                    sp.position, shotRot, shotRot * Vector3.forward, damageObject);
                 currentShotpoint = currentShotpoint >= shotPoints.Length - 1 ? 0 : currentShotpoint + 1;
                 nextTimeShot = Time.time + interval;
                 sentryController.audioSource.PlayOneShot(sentryController.sentryShootSound);
@@ -106,6 +107,26 @@ public class SentryLevelController : MonoBehaviour
         }
     }
     
+
+    // The model only turns about Y (SentryLookAt.yawOnly) and keeps its barrel level, so the shot takes the pitch
+    // towards the tracked target (SentryController.target, synced by PhotonTransformView) itself: a target standing
+    // higher or lower is still hit. Yaw stays the barrel's; pitch clamped to +-maxShotPitch.
+    public float maxShotPitch = 45f;
+
+    Quaternion ShotRotation(Transform sp)
+    {
+        if (sentryController == null || sentryController.target == null) return sp.rotation;
+        Vector3 fwd = sp.forward;
+        Vector3 flat = new Vector3(fwd.x, 0, fwd.z);
+        if (flat.sqrMagnitude < 1e-4f) return sp.rotation;
+        flat.Normalize();
+        Vector3 toTarget = sentryController.target.position - sp.position;
+        float horizontal = new Vector3(toTarget.x, 0, toTarget.z).magnitude;
+        if (horizontal < 0.3f) return sp.rotation;
+        float pitch = Mathf.Clamp(Mathf.Atan2(toTarget.y, horizontal) * Mathf.Rad2Deg, -maxShotPitch, maxShotPitch);
+        Vector3 axis = Vector3.Cross(flat, Vector3.up); // rotating flat about this by +pitch tips it up
+        return Quaternion.LookRotation(Quaternion.AngleAxis(pitch, axis) * flat, Vector3.up);
+    }
 
     IEnumerator WaitBuffBullet()
     {
@@ -135,9 +156,9 @@ public class SentryLevelController : MonoBehaviour
             {
                 damageObject.damage = UnityEngine.Random.Range(rocketMinDamage, rocketMaxDamage);
                 damageObject.isOwner = sentryController.photonView.IsMine;
+                Quaternion shotRot = ShotRotation(rocketShotpoint);
                 PoolingEntry currentBullet = ObjectPooling.Instance.Instantiate(BulletId.SentryRocket.ToString(),
-                    rocketShotpoint.position, rocketShotpoint.rotation,
-                    rocketShotpoint.forward, damageObject);
+                    rocketShotpoint.position, shotRot, shotRot * Vector3.forward, damageObject);
                 nextTimeShot = Time.time + intervalRocket;
             }
 

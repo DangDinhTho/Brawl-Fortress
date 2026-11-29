@@ -106,6 +106,10 @@
             "RenderType"="Opaque"
         }
         LOD 200
+        // Brawl Fortress: characters, weapons, cosmetics and buildings use this shader; they mark stencil bit 64 so the
+        // team FootRing (BrawlFortress/FootRing, drawn later with a depth pull) never paints over their legs.
+        // Keep this block if FlatKit is updated.
+        Stencil { Ref 64 WriteMask 64 Comp Always Pass Replace }
 
         CGPROGRAM
         #include "DustyroomStylizedLighting.cginc"

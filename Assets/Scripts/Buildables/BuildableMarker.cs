@@ -219,6 +219,7 @@ public class BuildableMarker : MonoBehaviour
                 mpb.SetFloat(CenterFillId, FootRing.CenterFill);
                 mpb.SetFloat(FalloffId, FootRing.Falloff);
                 mpb.SetFloat(RimAlphaId, FootRing.RimAlpha);
+                mpb.SetFloat(FootRing.DepthPullId, FootRing.DepthPull);
                 mpb.SetFloat(RingRId, RingUv);
                 mpb.SetFloat(WidthId, FootRing.Width / half);
                 mpb.SetFloat(DashedId, 0f);
@@ -245,6 +246,7 @@ public class BuildableMarker : MonoBehaviour
                 mpb.SetFloat(CenterFillId, 0f);
                 mpb.SetFloat(FalloffId, 5f);                // only a faint band inside the edge
                 mpb.SetFloat(RimAlphaId, 0.8f);
+                mpb.SetFloat(FootRing.DepthPullId, FootRing.DepthPull);
                 mpb.SetFloat(RingRId, RingUv);
                 mpb.SetFloat(WidthId, 0.07f / half);
                 mpb.SetFloat(DashedId, 1f);

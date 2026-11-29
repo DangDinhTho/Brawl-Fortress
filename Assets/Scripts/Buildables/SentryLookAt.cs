@@ -26,12 +26,15 @@ public class SentryLookAt : MonoBehaviour
     public float angleLimit = 70.0f;
     public float distanceLimit = 0.5f;
 
+    // Top-down camera: the turret only turns about the world Y axis and keeps its barrel level (Nov 2026).
+    // The bullets still aim at the target (SentryLevelController.ShotRotation).
+    public bool yawOnly = true;
 
 
     // Update is called once per frame
     void LateUpdate()
     {
-        Vector3 _target = GetTargetPosition();
+        Vector3 _target = yawOnly ? target.position : GetTargetPosition();
         AimTargetX(boneTransformsX, _target, weight);
         //if (Vector3.Distance(aim.position, target) < 0.2f) return;
         for (int i = 0; i < iterations; i++)
@@ -78,6 +81,8 @@ public class SentryLookAt : MonoBehaviour
 
     private void AimTargetY(Transform boneY, Vector3 targetPosition, float weight)
     {
+        // yaw only: aim at the target's point at the barrel's own height = level barrel
+        if (yawOnly) targetPosition.y = aim.position.y;
         Vector3 targetDirection = targetPosition - aim.position;
         Quaternion aimTowards = Quaternion.FromToRotation(aim.forward, targetDirection);
         Quaternion blendedRotation = Quaternion.Slerp(Quaternion.identity, aimTowards, weight);

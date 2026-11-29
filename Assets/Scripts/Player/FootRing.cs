@@ -35,6 +35,7 @@ public class FootRing : MonoBehaviour
     static readonly int CenterFillId = Shader.PropertyToID("_CenterFill");
     static readonly int FalloffId = Shader.PropertyToID("_Falloff");
     static readonly int RimAlphaId = Shader.PropertyToID("_RimAlpha");
+    public static readonly int DepthPullId = Shader.PropertyToID("_DepthPull");
 
     /// <summary>World radius (m) of the collider that takes the hits: the CharacterController (players) or the root
     /// CapsuleCollider (bots); -1 when there is none.</summary>
@@ -61,8 +62,13 @@ public class FootRing : MonoBehaviour
     public static Color ReloadColor = new Color(1f, 1f, 1f, 0.95f);
     public static Color HealGlowColor = new Color(0.45f, 1f, 0.55f);
     public static Color UberGlowColor = new Color(1f, 0.85f, 0.3f);
-    /// <summary>Height above the feet (m); FakeShadow uses 0.03.</summary>
-    public static float HeightOffset = 0.07f;   // above the bog / pond surfaces (0.048)
+    /// <summary>Height above the feet (m); FakeShadow uses 0.03. Low so the disc lies on the floor (at 0.07 it sliced
+    /// through the boots). The bog / pond surfaces (0.048), torii slabs and rail sleepers do not hide it: the shader pulls
+    /// its depth DepthPull m towards the camera, and skips the pixels of characters / buildings (stencil 64 written by
+    /// the FlatKit outline shader), so it never paints over legs.</summary>
+    public static float HeightOffset = 0.02f;
+    /// <summary>Shader _DepthPull (m): how far the ring's depth is moved towards the camera along each eye ray.</summary>
+    public static float DepthPull = 0.1f;
     public static int DashCount = 14;
     /// <summary>Boss (Boss Battle): a fiery, thick, spinning dashed ring that always glows, whatever the viewer's team.</summary>
     public static Color BossColor = new Color(1f, 0.42f, 0.1f);
@@ -258,6 +264,7 @@ public class FootRing : MonoBehaviour
         mpb.SetFloat(CenterFillId, CenterFill);
         mpb.SetFloat(FalloffId, Falloff);
         mpb.SetFloat(RimAlphaId, RimAlpha);
+        mpb.SetFloat(DepthPullId, DepthPull);
         mpb.SetFloat(RingRId, RingUv);
         mpb.SetFloat(WidthId, Width * (boss ? BossWidthScale : 1f) / half);
         mpb.SetFloat(OutlineId, 0f);

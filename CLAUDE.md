@@ -94,9 +94,16 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   centre (`FillAlpha` 0.6 at the edge, `CenterFill` 0.15, `Falloff` 1.4) with a thin light rim (`Width` 0.05 m); NO dark
   outline. Radius = the hit collider's radius (players: CharacterController 0.30, bots / robots / zombies: CapsuleCollider
   0.35) x `RadiusScale` 1.9 (1.45 = Soldier 0.44 m was too small), so every character's circle is about the same size (the model's bounds made them very
-  different); bosses keep the model measure. Drawn 0.07 m above the feet (`HeightOffset`: the bog / pond surfaces are at
-  0.048 and hid it) in queue Transparent-4 (after the Ocean currents). The Engineer buildings' circle and the sentry's
-  range ring (BuildableMarker) use the same shader. Colours come from OverheadBarStyle so ring and bar match; the reload
+  different); bosses keep the model measure. Drawn 0.02 m above the feet (`FootRing.HeightOffset`; was 0.07, which
+  sliced through the boots) in queue Transparent-4 (after the Ocean currents). Nothing on the ground hides it although
+  it lies lower than the bog / pond surfaces (0.048), torii slabs and rail sleepers (0.08): the vertex shader slides each
+  vertex `_DepthPull` m (`FootRing.DepthPull` 0.1) towards the camera along its eye ray (same pixel, nearer depth). It
+  never paints over legs: `FlatKit/Stylized Surface With Outline` (characters, weapons, cosmetics, buildings, zombies,
+  robots) writes stencil bit 64 (block added at the top of its built-in SubShader: keep it if FlatKit is updated) and
+  the ring skips those pixels (`Stencil Ref 64 ReadMask 64 Comp NotEqual`). Side effect: the ring may tint the lowest
+  ~8 cm of a wall / prop (FlatKit Stylized Surface, no stencil) right next to it. Checked in the editor (SunTemple, solo):
+  boots clean, ring on the floor; compiles for Metal / GLES3 / Vulkan; bog / water hole not seen in a match (Tho tests).
+  The Engineer buildings' circle and the sentry's range ring (BuildableMarker) use the same shader. Colours come from OverheadBarStyle so ring and bar match; the reload
   arc is off (`ShowReloadArc`): the ammo bar shows the reload.
 - **Character effects** (Nov 2026): `CharacterFx` on every character (added next to FootRing) + `BrawlFx` (one shared
   world-space ParticleSystem per kind, fed with Emit; shapes drawn by the shader BrawlFortress/FxParticle through
@@ -167,7 +174,7 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
 - The right-hand stick in a match (`Arena.unity`, Canvas/PlayerControllerGroup/Attack Joystick) is an `AttackJoystick`
   (Assets/Scripts/Player, subclass of the Joystick Pack's `Joystick`, whose `OnDrag` / `input` / `handle` / `canvas`
   were opened up for it). The drag is measured from the touch point, so a tap anywhere on the button is a tap.
-  - Tap weapons (rocket, shotgun, sniper, pistol, grenades...): tap = auto-aim (`AutoAim.FindTarget`: nearest enemy
+  - Tap weapons (rocket, shotgun, sniper, grenades...): tap = auto-aim (`AutoAim.FindTarget`: nearest enemy
     within `range` + 0.5 m, not hidden in a bush, not a cloaked Spy or a Spy disguised as our team, characters before
     buildings, targets in the open before targets behind a wall; no lead, like Brawl Stars; none = straight ahead);
     drag + release = that way; drag back to the centre (< 0.2, where the indicator hides) + release = cancel. A tap up
@@ -175,11 +182,28 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   - Hold weapons (melee, minigun, flamethrower, SMG, syringe gun, medigun): fire from the moment the stick is pressed;
     not dragged = at the auto target, followed as it moves; dragged = the stick's way; back in the centre = pause. The
     Medigun auto-aims at the most hurt teammate in range.
+  - The split is the WeaponConfig field `Fire Mode` (`fireMode`, Tap / Hold) in Assets/ScriptableObjects; bots ignore it
+    (they call BeginFire), the legacy stick reads it too. Since 29 Nov 2026 (Tho) the pistols are Hold: `Pistol.asset`
+    (Engineer + Scout Pistol, PrettyBoyPocketPistol) and `RevolverConfig.asset` (Spy): they fire every `interval` of
+    Title Data `weapon_stats` while held (Pistol 0.6 s, Revolver 0.7 s when checked), go on after the reload while still
+    held, a quick tap = 1 shot. Checked in solo matches (editor, stick pressed by script) for all three; not on a phone.
   - The player snaps to the shot's direction (no turning delay). `AimIndicator` flashes toward an auto-aimed shot and
     draws a pulsing ring (red enemy / green teammate) under the target; its shader's stencil ref is `_StencilRef`
     (fan 77, ring 78). `PlayerFPSController.UpdateFireLegacy` keeps the old logic for a UI without AttackJoystick.
   - Tested in Play mode (solo, Soldier): auto-aimed rocket turned 90 deg onto the bot, shovel held = 8 swings tracking the
     bot until it died, cancel / manual aim / rim tap behave as above. Not yet tried on a phone.
+
+## Engineer sentry aim (Nov 2026)
+- Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
+  levels in Resources/Buildables/Sentry.prefab) aims the pitch bone at the target's point at the barrel's own height,
+  so the barrel stays level (level 1's fork_base and arms too); `false` = the old up / down aim. The shots still take
+  the pitch to the tracked target: `SentryLevelController.ShotRotation` (yaw of the barrel, pitch towards
+  `SentryController.target` = target + 1 m, clamped to `maxShotPitch` 45). Nothing networked changed: `Target` is
+  synced by its PhotonTransformView and every client runs SentryLookAt itself. The range ring (BuildableMarker) does not
+  use the bones. Checked in a preview scene: barrel pitch 0 for targets 3.5 m above / 1.5 m below, yaw on target, shots
+  0.1 deg (level 1) / ~4.5 deg (levels 2-3, side barrels, as before) off the target. Solo match on SunTemple: a level 1
+  sentry tracked a bot over 170 deg of yaw with the barrel within 1.1 deg of level, no errors; levels 2-3 and height
+  differences in a match left for Tho to test.
 
 ## Map selection
 - One map per art theme per mode. The old themes are Western (orange canyon), Bamboo (green), Cave (blue rock,
