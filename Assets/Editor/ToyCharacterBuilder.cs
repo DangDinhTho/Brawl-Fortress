@@ -543,6 +543,8 @@ public static class ToyCharacterBuilder
 
     /// <summary>Preview as in the menu: the detailed body of a character with two meshes (ToyProportions.detailMesh). Off = as in a match.</summary>
     public static bool PreviewShowcase;
+    /// <summary>Preview: weights (0-100) of the face shapes on ToyProportions.blinkRenderer, to look at a blink / a closing mouth in the game's shader.</summary>
+    public static float PreviewMouth, PreviewBlink;
 
     public static string Preview(string prefabPath, string clipContains, float normalizedTime, bool blueTeam, string itemId, string outPng,
         float yaw = 205f, int size = 900, float pitch = 12f, string[] ignoreItemBones = null,
@@ -577,6 +579,12 @@ public static class ToyCharacterBuilder
             }
             var toy = go.GetComponent<ToyProportions>();
             if (toy != null) { toy.showcase = PreviewShowcase; toy.ApplyDetail(); toy.clipHint = clip; toy.Apply(); }
+            if (toy != null && toy.blinkRenderer != null && toy.blinkRenderer.sharedMesh != null && (PreviewMouth > 0f || PreviewBlink > 0f))
+            {
+                int mi = toy.blinkRenderer.sharedMesh.GetBlendShapeIndex(toy.mouthShape), bli = toy.blinkRenderer.sharedMesh.GetBlendShapeIndex(toy.blinkShape);
+                if (mi >= 0) toy.blinkRenderer.SetBlendShapeWeight(mi, PreviewMouth);
+                if (bli >= 0) toy.blinkRenderer.SetBlendShapeWeight(bli, PreviewBlink);
+            }
             var rp = go.GetComponent<RemotePlayer>();
             if (rp != null && rp.spine1 != null && toy == null) rp.spine1.localScale = Vector3.one * 1.5f;
             Team team = blueTeam ? Team.blue : Team.red;

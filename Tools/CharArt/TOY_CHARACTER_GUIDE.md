@@ -756,3 +756,131 @@ Thứ tự đầy đủ bây giờ: `repair` -> `fix_stretched_uv` -> `clean_mou
   thêm `teeth_normals(<mảnh răng>)` trên `RBody` (một pháp tuyến chung hướng ra trước, hơi ngửa) TRƯỚC `make_lod` /
   `export`. Thứ tự răng đầy đủ sau `reweigh`: `whiten_teeth` -> `flatten_teeth` -> `whiten_teeth` -> `face_shapes` ->
   `teeth_normals` -> `make_lod` -> `export`. Răng lên màu cùng tông với lòng trắng mắt.
+
+### 15d. Heavy tinh chỉnh (29 Nov 2026) — tham số riêng (lưu trong thuộc tính scene `fix_args` của `ToyNHeavy.blend`)
+
+- `repair()` (không bỏ mảnh nào), `fix_stretched_uv()` (283 tam giác). Còn MỘT vòng hở 82 cạnh trên áo vest ngay dưới
+  dây băng đạn (bị băng đạn che): chưa vá.
+- `reweigh("Heavy", M0, tube=True, neck_band=(98.5, 112.5), neck_colour=True, mirror_arm="R")`:
+  - đầu Heavy lún giữa hai vai (xương đầu chỉ cao hơn khớp cổ 6): `neck_band` mặc định chỉ coi chỏm sọ là "đầu";
+  - cổ trần to ngang đầu trong cổ áo: vòng hẹp nhất nằm DƯỚI cổ áo nên hai vạt cổ áo đi theo đầu -> `neck_colour`
+    (cắt theo ranh da / áo, tương phản 0,74);
+  - dây băng đạn vắt qua vai trái làm đường cắt vai trái lạc sang ngực -> `mirror_shoulder`: chép weight vai phải
+    sang trái qua đỉnh đối xứng (2.623 đỉnh, 91 đỉnh không có đỉnh đối xứng lấy theo đỉnh kề).
+- Mặt: răng trên / dưới là hai mảnh rời (5, 36), khoang miệng đỏ là thật nên KHÔNG chạy `clean_mouth` /
+  `flatten_teeth`. Lông mày là hai mảnh rời (14, 49), mắt là hình vẽ đen trên lưới thưa:
+  `face_shapes((5, 36), eye_box=[(3.2, 5.8, 113.4, 117.8), (-5.8, -3.2, 113.4, 117.8)], brow_islands=(14, 49),
+  close=0.6, blink_reach=1.08, blink_squash=0.92)`. Vùng ép rộng hơn (1,25–1,6) kéo cả nét vẽ dưới lông mày.
+- Chân, LOD, texture (`ToyNHeavy2`) như Demoman. Đế giày 0,00 / 0,13; clip check 0,00. Ảnh: `preview/new/heavy_refined.png`.
+
+### 15e. Heavy, lượt hai của Tho (29 Nov 2026): "Phần tay, vai bên phải vẫn bị móp. phần bạn tô màu trắng trong miệng là lưỡi chứ không phải răng. miệng chỉ cần mấp máy đóng hờ thôi, không cần đóng hết, các nhân vật sau cũng thế. làm băng đạn sạch màu và gọn gàng hơn"
+
+- **Miệng chỉ đóng hờ — áp dụng cho MỌI nhân vật từ Heavy trở đi**: `face_shapes(..., jaw_rise=0.022)`: chỉ hàm dưới (môi
+  dưới, cằm, lưỡi) nhích lên ~2% chiều cao, răng và môi trên đứng yên. Không dùng kiểu khép hẳn nữa.
+- **Lưỡi**: mảnh 5 của Heavy là LƯỠI (hồng, có vệt bóng trắng lớn vẽ sẵn); shader toon làm nó trắng như răng và tôi đã
+  coi nó là hàm dưới. `flat_island_colour(5)` thay các texel sáng bằng màu giữa của mảnh (0,68 / 0,23 / 0,25).
+  `insert` của `face_shapes` chỉ còn `(36,)` (răng trên). Trước khi gọi một mảnh trong miệng là "răng", xem màu giữa
+  của nó (lưỡi: kênh đỏ cao hơn hẳn hai kênh kia).
+- **Móp ở tay / vai** có ba nguyên nhân chồng nhau, sửa cả ba:
+  1. `joint_cut` ở KHUỶU đã bị bỏ khỏi mặc định: trên tay áo ngắn nó bám vào gấu tay áo.
+  2. Khớp khuỷu của bộ xương (đặt theo tỉ lệ xương gốc) rơi đúng gấu tay áo, dải trộn ±0,11 của `toy_auto` gập cánh
+     tay ngay đó. `reweigh(..., elbow_band=(-0.06, 0.34))` (`soften_elbow`) trải dải uốn xuống cẳng tay.
+  3. Dải trộn vai 0,30 x chiều dài tay dài bằng cả tay áo: tay áo ở lại với thân như cái vạt, tay thò ra dưới nó.
+     `shoulder_blend=0.13`. Thêm prior dọc trục cánh tay cho đường cắt vai (qua 30% chiều dài bắp tay là đắt) vì có
+     lần nó chọn gấu tay áo thay cho nách áo.
+  Xem bản đồ weight riêng `upperArm` / `lowerArm` (đỏ / lục) khi cánh tay "móp": nhìn là thấy khuỷu nằm ở đâu.
+- **Băng đạn** (`tidy_bandolier`, chạy trên `PA` trước `reweigh`): 27 vỏ đạn là mảnh rời được nắn về hình trụ quanh
+  trục riêng (dịch tối đa 0,73% chiều cao), mọi mặt vỏ đạn lấy MỘT texel (0,24 / 0,19 / 0,19), đầu đạn một texel đồng
+  (0,80 / 0,44 / 0,26); đoạn băng đạn thuộc lưới chính nhận theo mặt phẳng của dây băng (1.321 mặt). Chạy lại phải
+  `restore_pa` trước (sau khi tô phẳng thì không còn phân biệt được đầu đạn theo màu).
+- Tham số cuối: thuộc tính scene `fix_args` trong `ToyNHeavy.blend`; texture `ToyNHeavy3`.
+
+### 15f. Heavy, lượt ba (29 Nov 2026): "vai vẫn đang bị móp nặng thế này mà không thấy à ... và hàm răng dưới bị bạn tô đỏ cùng với lưỡi rồi"
+
+- **Vai "móp" = thiếu weight XƯƠNG ĐÒN** (`bip_collar_L/R`), không phải dải trộn tay / thân. `toy_auto` chỉ weight thân
+  theo cột sống. Clip gốc thì nhún vai: ở tư thế Home của Heavy xương đòn phải mang khớp vai lên 6, ra trước 5,6 đơn vị
+  so với ngực (trong khi bắp tay chỉ xoay 17°). Tay áo đi theo khớp, vai áo vest đứng yên -> tay áo tách ra thành một
+  cục trên một cái khe. Hai lượt trước tôi chỉnh dải trộn vai / khuỷu là chữa sai bệnh (ảnh Unity trước / sau y hệt).
+  `collar_weights()` (mặc định trong `reweigh` từ giờ): phần weight cột sống của mọi đỉnh quanh khớp vai chuyển sang
+  xương đòn bên đó (100% trong 0,22 x chiều dài tay, hết ở 0,8); mảnh phụ kiện cứng (băng đạn) nhận MỘT tỉ lệ cho cả
+  mảnh. **Cách tìm**: đo trong hệ của ngực xem khớp vai dịch bao nhiêu và bắp tay xoay bao nhiêu ở đúng clip Tho chụp.
+- `shoulder_top` (dải trộn dài hơn ở chỏm vai) đã thử, không có tác dụng với lỗi này: để 1.0.
+- **Miệng Heavy**: mảnh 5 = HÀM RĂNG DƯỚI (vành ngoài, trắng — đúng) + LƯỠI (khối giữa, Meshy cũng tô trắng).
+  `flat_island_colour(5)` tô đỏ cả hai là sai. Đúng: `restore_image("Heavy")` rồi `paint_tongue(5)` (chỉ các mặt nằm
+  trong 0,78 bán trục của mảnh nhìn từ trên xuống). Xem ảnh mảnh đó NHÌN TỪ TRÊN trước khi tô.
+- Khuỷu: Tho bảo để nguyên như lượt hai (`elbow_band`), không cần sửa lại.
+- Demoman được làm trước khi có `collar_weights` và `jaw_rise`: chưa chạy lại.
+
+## 16. BẢNG TRA: lỗi Tho đã bắt → nguyên nhân → cách sửa (đọc TRƯỚC khi làm nhân vật kế tiếp)
+
+Tổng hợp từ Demoman và Heavy (29 Nov 2026, chi tiết ở mục 15–15f). Mọi hàm ở `Tools/CharArt/toy_fix.py` (`tf`),
+trừ `ta` = `toy_auto.py`. Tham số riêng từng nhân vật lưu ở thuộc tính scene `fix_args` của `blend/ToyN<Class>.blend`.
+
+### 16.1 Thứ tự chạy chuẩn cho một nhân vật
+
+1. Mở `ToyN<Class>.blend` (lệnh riêng), chép `_night.blend` + `export/*.night` nếu chưa có, lưu `M` ra
+   `export/ToyN<Class>Rig.M.json`, `ns['rest'] = ta['build_rest'](ToyArm, M)`.
+2. Xem trước: bảng các mảnh rời (số đỉnh, hộp bao, màu giữa, số cạnh hở, xương), ảnh nghỉ trước / sau / cận mặt.
+   Xác định: mảnh rách cần bỏ, mảnh răng / lưỡi / lông mày / mắt, phụ kiện kiểu băng đạn.
+3. `tf['repair'](drop=...)` → `tf['fix_stretched_uv']()` → (nếu có khoang miệng rác sau mảnh răng) `tf['clean_mouth'](<răng>)`
+   → (nếu có băng đạn) `tf['tidy_bandolier'](objs=("PA",))`.
+4. `tf['reweigh'](cls, M0, ...)` rồi soi bản đồ weight và ảnh ở 3–4 clip (Home, đứng 2 vũ khí, chạy).
+5. Răng một mảnh hai hàng (kiểu Demoman), CHỈ MỘT LẦN, trên cả `PA` và `RBody`: `whiten_teeth` → `flatten_teeth` →
+   `whiten_teeth`. Lưỡi tô trắng (kiểu Heavy): `paint_tongue`.
+6. Bake lại clip đứng: `ta['bake'](cls, only=("stand_", "selectionmenu"), stand_post=tf['stand_post'](rest, keep_stagger=0.25))`
+   (giữ nguyên các tham số bake riêng của nhân vật từ lượt đêm, vd `left_gun_tags`, `hose_attach` của Medic).
+7. `tf['face_shapes'](<răng>, ..., jaw_rise=...)` → (răng đã làm phẳng) `tf['teeth_normals']` → `tf['make_lod']()` →
+   `tf['team_textures'](cls, "<TÊN MỚI>")` → `ta['export'](cls, body_elements)`.
+8. Unity: `ImportAsset` hai PNG mới, `ToyNightRun.BuildNew(cls)`, rồi `ToyCharacterBuilder.Preview(..., size 1800–2000)` cả
+   hai đội, cắt cận mặt / vai / lưng. **Chỉ ảnh Unity mới được dùng để nói "đã sửa".**
+
+### 16.2 Lỗi → nguyên nhân → sửa → kiểm
+
+| Tho thấy | Nguyên nhân thật | Sửa | Kiểm |
+|---|---|---|---|
+| Lưới hở | Mảnh "rách" của Meshy (nhãn cầu), lỗ 4–6 cạnh `holes_fill` bỏ sót | `repair(drop=...)` | `open_after` = 0; vòng lớn còn lại phải xem nó nằm đâu |
+| Vai áo, phụ kiện bị kéo theo tay | Dải trộn tay/thân vắt qua ranh màu; mảnh rời trước ngực bị coi là tay | `reweigh` (`joint_cut` vai, `torso_islands`) | bản đồ weight tay (đỏ) dừng ở nách áo |
+| **Vai "móp", tay áo tách khỏi thân** | **Thân không có weight xương đòn**; clip nhún vai dời khớp vai 6–9 đơn vị | `collar_weights` (mặc định trong `reweigh`) | đo độ dời khớp vai trong hệ ngực ở clip Tho chụp; ảnh Unity trước / sau |
+| Tay áo như cái vạt, tay thò ra dưới | Dải trộn vai dài bằng cả tay áo | `shoulder_blend=0.13` (tay áo ngắn) | ảnh 3 clip, nhìn từ trước và sau |
+| Tay gập ở gấu tay áo | Khớp khuỷu (theo tỉ lệ xương) rơi đúng gấu áo; KHÔNG được đặt `joint_cut` ở khuỷu | `elbow_band=(-0.06, 0.34)` nếu Tho muốn | bản đồ `upperArm` / `lowerArm` |
+| Một bên vai sai, bên kia đúng | Phụ kiện vắt qua một vai làm đường cắt lạc | `mirror_arm="R"` hoặc `"L"` | `rim_x` hai bên đối xứng |
+| Mặt / râu rách khi quay đầu | Cằm thấp hơn mép cổ áo: chia đầu/thân theo độ cao là sai | cắt cổ theo vòng hẹp nhất + `adopt` (râu); cổ trần to: `neck_colour=True`, `neck_band` | bản đồ weight đầu; `stretch()` |
+| Đốm màu lạ ở cằm, mông, khớp | Tam giác vá lỗ có UV vắt qua nhiều mảng texture | `fix_stretched_uv` | liệt kê mặt trong vùng + khung UV (đừng đoán) |
+| Bản xanh lem lên da, áo vest; viền đỏ ở đường nối | Đổi màu theo từng texel theo hue; texel ở rãnh UV không thuộc ai | `team_textures` (theo mặt lưới, lấp rãnh 12 px) | cận mông, nách, cổ tay, mép túi ở bản xanh |
+| Vệt đen / "hở" trên răng | Viền đen (outline) của shader bám vào bậc giữa hai hàng răng | `whiten_teeth` + `flatten_teeth` + `teeth_normals` | ảnh Unity 2000 px, 3 góc — Blender KHÔNG thấy lỗi này |
+| Khe tối ở khoé miệng | Phần lợi tối ở hai đầu mảnh răng | `flatten_teeth(recess=0.5)` | như trên |
+| Vạt lưới cắt ngang răng | Lưới rác của THÂN chui lên trước mặt | `sink_neck` (trong `reweigh`, cần `teeth_island`) | cận miệng ở tư thế nghỉ |
+| "Tô trắng là lưỡi" / "răng dưới bị tô đỏ" | Meshy tô trắng cả lưỡi lẫn răng dưới trong một mảnh | `paint_tongue(<mảnh>)`, không tô cả mảnh | ảnh mảnh đó nhìn từ trên |
+| Miệng khép quá | Tho chỉ muốn "mấp máy đóng hờ" | `face_shapes(..., jaw_rise=…)`: Heavy 0,022; Demoman 0,009 (miệng hẹp) | ảnh `shape_preview`, hàm nhích ~1/3 khe miệng |
+| Chân cao chân thấp | Clip đứng gốc so le 25 đơn vị + bàn chân nghiêng | `stand_post` trên clip đứng | đế giày 0,0 / 0,0; gia tốc bằng bản đêm |
+| Băng đạn lởm chởm, sọc | Hàng chục mảnh rời méo + texture sọc | `tidy_bandolier` | cận trước / sau |
+
+### 16.3 Lỗi do CHÍNH công cụ gây ra — đừng lặp lại
+
+- Chạy `whiten_teeth` / `flatten_teeth` lần hai trên `RBody` sau một lần `reweigh`: răng vỡ vụn (Demoman). Chúng đã nằm
+  trong `PA`; sau `reweigh` chỉ cần `face_shapes` + `teeth_normals`.
+- `clean_mouth` không giới hạn độ sâu xoá cả gáy cổ áo; `sink_neck` nhiều vòng kéo rách vành cổ áo; `clear_chin` làm
+  rách cổ áo. Mọi bước "dọn" quanh cổ phải soi lại cổ áo từ SAU.
+- `flat_island_colour` trên cả mảnh miệng tô luôn răng. `tidy_bandolier` chạy lại phải `restore_pa` trước.
+- Sau `reweigh` thứ tự đỉnh `RBody` có thể đổi: luôn chạy lại `face_shapes`.
+- Unity giữ PNG đã import: mỗi lần xuất texture dùng TÊN MỚI (`ToyN<Class>2`, `3`...). Các bản cũ không còn dùng.
+- Ghi file: `ta['write_json']` (file tạm + `os.replace`); `Preview` tự thử lại khi gặp 1224.
+
+### 16.4 Cách làm việc với Tho ở phần này
+
+- Sửa đúng lỗi anh nêu, không "cải thiện" chỗ bên cạnh (anh không cần khuỷu tay uốn mượt).
+- Trước khi báo "đã sửa": so ảnh Unity trước / sau ở đúng góc và đúng chỗ anh chụp. Hai lần tôi báo xong khi ảnh
+  trước / sau y hệt.
+- Khi một chỗ "móp": đo xương nào dời nó (độ dời khớp, góc xoay trong hệ của xương cha) trước khi đụng weight.
+- Mỗi nhân vật một lượt, gửi ảnh, chờ anh xem.
+
+### 16.5 Bổ sung (29 Nov 2026): "khi khép miệng demoman bị 2 đốm màu trắng bên ngoài miệng"
+
+- Nguyên nhân: mặt răng đã làm phẳng nằm gần như sát môi dưới; khi `MouthClose` nâng môi (môi cong ra sau ở hai khoé)
+  thì hai góc dưới của mặt răng thò xuyên qua môi. Tôi đã thấy hai đốm này trong ảnh Blender và bỏ qua vì "nhỏ" —
+  không được bỏ qua thứ gì nhìn thấy trong ảnh blend shape.
+- Sửa trong `face_shapes` (chế độ `jaw_rise`): mép vùng nâng làm MỀM (tắt dần ngang 6% chiều cao, dọc 1,5%) và mảnh răng
+  lùi `teeth_back` = 1,2% chiều cao khi hàm lên. Chỉ làm mềm mép thì đốm vẫn còn; phải có bước lùi răng.
+- **Kiểm blend shape bằng Unity**: `ToyCharacterBuilder.PreviewMouth` / `PreviewBlink` (0–100) đặt trước khi gọi
+  `Preview(...)`, nhớ trả về 0. Chụp 0 / 50 / 100% khép miệng và 100% chớp mắt, cắt cận mặt. (Tự tạo instance + camera
+  riêng thì ra tư thế bind và không thấy shape — đừng làm lại.)

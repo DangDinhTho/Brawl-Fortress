@@ -337,7 +337,7 @@ class Skin:
 
 
 def joint_cut(sk, child, blend, side="child", lo=0.08, hi=0.92, margin=None, sigma=0.10, conc_k=0.25, prior=None,
-              min_contrast=0.10, label="", c_override=None, colour=True, link_r=0.0, adopt_r=0.0, adopt_y=None):
+              min_contrast=0.10, label="", c_override=None, colour=True, link_r=0.0, adopt_r=0.0, adopt_y=None, blend_scale=None):
     """One joint. child = bones of the child subtree; their summed weight c(v) is the joint's blend today. The cut
     between {c > hi} and {c < lo} is moved onto the cheapest closed line: where the colour changes and the surface
     folds in (a sleeve's armhole, a collar, a cuff). The new blend runs on ONE side of the cut over `blend` units of
@@ -447,8 +447,9 @@ def joint_cut(sk, child, blend, side="child", lo=0.08, hi=0.92, margin=None, sig
         return info
     par_side = free & ~child_side
     if side == "child":
-        d_in, _ = sk.geo(rim, limit=blend * 1.5, allowed=child_side)
-        new_c = np.where(child_side, np.clip(d_in / blend, 0, 1), 0.0)
+        bl = blend if blend_scale is None else blend * blend_scale          # per vertex: longer where asked
+        d_in, _ = sk.geo(rim, limit=blend * 1.5 * (1.0 if blend_scale is None else float(np.max(blend_scale))), allowed=child_side)
+        new_c = np.where(child_side, np.clip(d_in / bl, 0, 1), 0.0)
     else:
         rim_p = sorted({b for a in rim for b, _ in sk.adj[a] if par_side[b]})
         d_in, _ = sk.geo(rim_p, limit=blend * 1.5, allowed=par_side)
@@ -509,7 +510,7 @@ def joint_cut(sk, child, blend, side="child", lo=0.08, hi=0.92, margin=None, sig
     return info
 
 
-def refine_weights(joints=None, write=True):
+def refine_weights(joints=None, write=True, neck_band=None, shoulder_reach=0.55, neck_colour=False, shoulder_blend=0.30, shoulder_top=1.0):
     """Runs the joint cuts on RBody. joints: list of dicts overriding / replacing the defaults
     {name, child_root, blend, side, margin, sigma, min_contrast}."""
     ta = TA(); M = ta["P"]("M")
@@ -521,15 +522,23 @@ def refine_weights(joints=None, write=True):
     Hh = M["height"]
     default = []
     for s in "LR":
-        default += [{"name": "shoulder_" + s, "child_root": "bip_upperArm_" + s, "blend": 0.30 * L_arm, "side": "child", "margin": 0.22 * L_arm},
+        default += [{"name": "shoulder_" + s, "child_root": "bip_upperArm_" + s, "blend": shoulder_blend * L_arm, "side": "child", "margin": 0.22 * L_arm},
                     {"name": "wrist_" + s, "child_root": "bip_hand_" + s, "blend": 0.07 * L_arm, "side": "child", "margin": 0.10 * L_arm},
-                    {"name": "elbow_" + s, "child_root": "bip_lowerArm_" + s, "blend": 0.20 * L_arm, "side": "parent", "margin": 0.10 * L_arm, "min_contrast": 0.2}]
+                    ]
+        # NO cut at the elbow: on a short-sleeved arm (Heavy) it snapped to the sleeve's hem, the whole bare upper
+        # arm went with the forearm and the arm "bent" at the hem - the dent Tho saw under the right sleeve.
     # the neck: a chibi chin hangs below the collar's top, so height cannot tell head from collar, and a dark beard
     # on a dark vest fools the colour. The narrowest closed line between "above the collar" and "below the chin" does.
     zn = float(N["bip_neck"][2])
-    default += [{"name": "neck", "child_root": "bip_head", "blend": 0.02 * Hh, "side": "child", "margin": 0.012 * Hh, "colour": False, "conc_k": 50.0, "adopt_r": 0.012 * Hh,
+    # neck_colour: a bare thick neck in a collar (Heavy): the narrowest line lies BELOW the collar, so its flaps went
+    # with the head; skin against vest / shirt is a strong colour border there, the cut follows it instead
+    default += [{"name": "neck", "child_root": "bip_head", "blend": 0.02 * Hh, "side": "child", "margin": 0.012 * Hh, "colour": bool(neck_colour), "min_contrast": 0.0,
+                 "conc_k": 50.0, "adopt_r": 0.0 if neck_colour else 0.012 * Hh,
                  "adopt_y": float(N["bip_head"][1]) + 0.02 * Hh,     # only on the face side: a collar hugs the back of the head
-                 "z_band": (zn - 0.07 * Hh, zn + 0.10 * Hh)}]
+                 "z_band": neck_band or (zn - 0.07 * Hh, zn + 0.10 * Hh)}]
+    # neck_band (rig units): below it everything is torso, above it head. The default suits a head that stands clear
+    # of the neck joint (Demoman); a head sunk between the shoulders (Heavy: head bone 6 above the neck joint) needs
+    # the top just above the mouth, or only the skull's cap is "head" and the cut runs round the forehead.
     for s in "LR":
         default += [{"name": "ankle_" + s, "child_root": "bip_foot_" + s, "blend": 0.03 * Hh, "side": "parent", "margin": 0.05 * Hh, "min_contrast": 0.2}]
     out = []
@@ -537,6 +546,30 @@ def refine_weights(joints=None, write=True):
         if j.get("skip"):
             continue
         child = _subtree(rig, j["child_root"])
+        prior = None; bscale = None
+        if j["name"].startswith("shoulder_") and shoulder_reach:
+            # the armhole lies round the shoulder joint: cuts far from it cost more (a bandolier's edge across the
+            # chest was a cheaper "closed line" than the Heavy's left armhole)
+            dj = np.linalg.norm(sk.co - N[j["child_root"]], axis=1)
+            r0 = shoulder_reach * L_arm
+            prior = 1.0 + 6.0 * np.clip((dj - r0) / r0, 0, None) ** 2
+            # ... and not down the arm: a short sleeve's hem (red on skin) is as good a colour border as the armhole
+            # (red on vest); twice the cut took the hem and the sleeve stayed on the torso like a flap. Position along
+            # the upper arm, 0 at the shoulder joint, 1 at the elbow: beyond 0.3 the cost rises steeply.
+            side_ = j["name"][-1]
+            ua_ = N["bip_lowerArm_" + side_] - N["bip_upperArm_" + side_]
+            t_ = ((sk.co - N["bip_upperArm_" + side_]) @ ua_) / float(ua_ @ ua_)
+            prior = prior * (1.0 + 60.0 * np.clip(t_ - 0.3, 0, None) ** 2)
+        bscale = None
+        if j["name"].startswith("shoulder_") and shoulder_top != 1.0:
+            # The shoulder's cap (what lies ABOVE the joint) blends over a longer stretch than the underside. The
+            # joint sits deep inside a broad toy shoulder; with one short blend the whole sleeve turns about it, and
+            # when the arm comes down the cap's top swings up and in: a red lump over a notch at the vest's edge
+            # (Tho: "vai vẫn đang bị móp nặng"). With one LONG blend the sleeve's underside stays behind like a flap.
+            zj = float(N[j["child_root"]][2])
+            up = np.clip((sk.co[:, 2] - (zj - 0.04 * L_arm)) / (0.22 * L_arm), 0, 1)
+            up = up * up * (3 - 2 * up)
+            bscale = 1.0 + (shoulder_top - 1.0) * up
         cov = None
         if j.get("z_band"):
             z0, z1 = j["z_band"]
@@ -544,7 +577,8 @@ def refine_weights(joints=None, write=True):
             cov = np.where(sk.iid == sk.main, cov, np.where(sk.mass(child) > 0.5, 1.0, 0.0))
         out.append(joint_cut(sk, child, j["blend"], side=j.get("side", "child"), margin=j.get("margin"), sigma=j.get("sigma", 0.10),
                              min_contrast=j.get("min_contrast", 0.10), label=j["name"], lo=j.get("lo", 0.08), hi=j.get("hi", 0.92),
-                             c_override=cov, colour=j.get("colour", True), conc_k=j.get("conc_k", 0.25), link_r=j.get("link_r", 0.0), adopt_r=j.get("adopt_r", 0.0), adopt_y=j.get("adopt_y")))
+                             c_override=cov, colour=j.get("colour", True), conc_k=j.get("conc_k", 0.25), link_r=j.get("link_r", 0.0), adopt_r=j.get("adopt_r", 0.0), adopt_y=j.get("adopt_y"),
+                             prior=prior, blend_scale=bscale))
     if write:
         sk.write()
         for md in list(ob.modifiers):
@@ -579,6 +613,142 @@ def torso_islands(ids=None, write=True):
     if write and out:
         sk.write()
         md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return out
+
+
+def mirror_shoulder(src_side="R", reach=1.1, tol=0.02):
+    """The shoulder weights of one side copied to the other (bone names swapped), vertex by mirrored vertex. For a
+    body that is symmetric but wears something across one shoulder only (Heavy's bandolier over the left): the cut
+    on that side found no clean line and the arm's weight spread over the chest and the shoulder blade."""
+    ta = TA(); M = ta["P"]("M"); Hh = M["height"]
+    ob = bpy.data.objects["RBody"]; sk = Skin(ob)
+    rest = bpy.app.driver_namespace["rest"]
+    dst_side = "L" if src_side == "R" else "R"
+    sgn = 1.0 if dst_side == "L" else -1.0
+    J = np.array(rest["bip_upperArm_" + dst_side].translation)
+    L_arm = float(np.linalg.norm(np.array(rest["bip_lowerArm_L"].translation) - np.array(rest["bip_upperArm_L"].translation)) +
+                  np.linalg.norm(np.array(rest["bip_hand_L"].translation) - np.array(rest["bip_lowerArm_L"].translation)))
+    free = ~sk.rigid
+    srcv = np.where(free & (sk.co[:, 0] * sgn < 0.01 * Hh))[0]
+    kd = KDTree(len(srcv))
+    for q, i in enumerate(srcv):
+        kd.insert(Vector(sk.co[i]), q)
+    kd.balance()
+
+    def swap(name):
+        if name.endswith("_" + src_side):
+            return name[:-1] + dst_side
+        if name.endswith("_" + dst_side):
+            return name[:-1] + src_side
+        return name
+    n = 0; far = []; done = []
+    for i in np.where(free & (sk.co[:, 0] * sgn > 0) & (np.linalg.norm(sk.co - J, axis=1) < reach * L_arm))[0]:
+        p = sk.co[i]
+        _, q, d = kd.find(Vector((-p[0], p[1], p[2])))
+        if d > tol * Hh:
+            far.append(i); continue
+        sk.W[i] = {swap(k): v for k, v in sk.W[srcv[q]].items()}
+        n += 1; done.append(i)
+    if far and done:                    # no mirror twin (the mesh differs there): as the nearest copied neighbour
+        kd2 = KDTree(len(done))
+        for q, i in enumerate(done):
+            kd2.insert(Vector(sk.co[i]), q)
+        kd2.balance()
+        for i in far:
+            sk.W[i] = dict(sk.W[done[kd2.find(Vector(sk.co[i]))[1]]])
+    far = len(far)
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"copied": n, "no_mirror_vertex": far}
+
+
+def soften_elbow(band=(-0.06, 0.34)):
+    """The elbow's blend between upper arm and forearm, by position along the arm, as a fraction of the arm's length
+    measured from the elbow joint (negative = towards the shoulder). toy_auto uses +-0.11: a hinge. Where the joint
+    (placed by the old skeleton's ratio) falls right at a short sleeve's hem (Heavy), that hinge folds the arm AT
+    the hem and reads as a dent under the sleeve; a band that starts just above the joint and runs a third of the
+    arm down the forearm bends the thick bare arm as a curve and leaves the sleeve with the upper arm."""
+    ob = bpy.data.objects["RBody"]; sk = Skin(ob)
+    rest = bpy.app.driver_namespace["rest"]
+    n_ch = 0
+    for side in "LR":
+        S_ = np.array(rest["bip_upperArm_" + side].translation); E = np.array(rest["bip_lowerArm_" + side].translation)
+        Hd = np.array(rest["bip_hand_" + side].translation)
+        axis = (Hd - S_) / np.linalg.norm(Hd - S_)
+        L = float(np.linalg.norm(E - S_) + np.linalg.norm(Hd - E))
+        ua, la = "bip_upperArm_" + side, "bip_lowerArm_" + side
+        for i in range(sk.n):
+            w = sk.W[i]
+            if sk.rigid[i] or (ua not in w and la not in w):
+                continue
+            tot = w.get(ua, 0.0) + w.get(la, 0.0)
+            if tot < 1e-4:
+                continue
+            u = float((sk.co[i] - E) @ axis) / L
+            k = float(np.clip((u - band[0]) / (band[1] - band[0]), 0, 1)); k = k * k * (3 - 2 * k)
+            w[ua] = tot * (1 - k); w[la] = tot * k; n_ch += 1
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return n_ch
+
+
+def collar_weights(r0=0.22, r1=0.8, k_max=1.0):
+    """The collar bones. toy_auto weighs the torso to the spine only, the arm to the arm's bones - nothing follows
+    bip_collar_L/R. But the old clips shrug: on the Heavy's menu pose the right collar carries the shoulder joint
+    6 units up and 5.6 forward against the chest. The sleeve went with it, the vest's shoulder did not, and the
+    sleeve stood off the body as a lump over a notch ("vai vẫn đang bị móp nặng"); no blend of arm against spine
+    can mend that. The torso's share of every vertex near a shoulder joint goes to that side's collar bone: all of
+    it within r0 x arm length of the joint, none beyond r1. A rigid accessory there (bandolier) gets ONE mix for the
+    whole island, from its centre, so it stays rigid."""
+    ob = bpy.data.objects["RBody"]; sk = Skin(ob)
+    rest = bpy.app.driver_namespace["rest"]
+    N = {k: np.array(v.translation) for k, v in rest.items()}
+    L_arm = float(np.linalg.norm(N["bip_lowerArm_L"] - N["bip_upperArm_L"]) + np.linalg.norm(N["bip_hand_L"] - N["bip_lowerArm_L"]))
+    spine = ("bip_spine_1", "bip_spine_2", "bip_spine_3")
+    out = {}
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        col = "bip_collar_" + side
+        if col not in N:
+            continue
+        J = N["bip_upperArm_" + side]
+
+        def k_at(p):
+            if p[0] * sgn < 0:
+                return 0.0
+            t = (float(np.linalg.norm(p - J)) - r0 * L_arm) / ((r1 - r0) * L_arm)
+            t = min(max(t, 0.0), 1.0)
+            # nothing across the middle: the two collars must not fight over the chest's centre
+            mid = min(max(p[0] * sgn / (0.25 * abs(J[0])), 0.0), 1.0)
+            return k_max * (1 - t * t * (3 - 2 * t)) * mid
+        n = 0
+        for isl in np.unique(sk.iid):
+            idx = np.where(sk.iid == isl)[0]
+            if isl != sk.main and sk.rigid[idx[0]]:
+                k = k_at(sk.co[idx].mean(0))
+                if k < 0.02 or not any(b in sk.W[idx[0]] for b in spine):
+                    continue
+                for i in idx:
+                    w = sk.W[i]; sh = sum(w.get(b, 0.0) for b in spine)
+                    for b in spine:
+                        if b in w:
+                            w[b] *= (1 - k)
+                    w[col] = w.get(col, 0.0) + sh * k
+                n += len(idx)
+            else:
+                for i in idx:
+                    w = sk.W[i]; sh = sum(w.get(b, 0.0) for b in spine)
+                    if sh < 1e-4:
+                        continue
+                    k = k_at(sk.co[i])
+                    if k < 0.01:
+                        continue
+                    for b in spine:
+                        if b in w:
+                            w[b] *= (1 - k)
+                    w[col] = w.get(col, 0.0) + sh * k; n += 1
+        out[side] = n
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
     return out
 
 
@@ -708,13 +878,19 @@ def stand_post(rest, keep_stagger=0.35, toe_in=0.7, lift=0.0, raise_k=1.0, axis=
     return post
 
 
-def reweigh(cls, M0, joints=None, tube=False, drop_islands=None, torso_ids=None, knee_band=0.045):
+def reweigh(cls, M0, joints=None, tube=False, drop_islands=None, torso_ids=None, knee_band=0.045, neck_band=None, skip=(), neck_colour=False, mirror_arm=None, shoulder_blend=0.30, elbow_band=None, shoulder_top=1.0, collar=True):
     """Position weights again on the same joints (M0 = the saved measure: the baked clips stay valid), then the fixes."""
     ta = TA()
     out = {"rig": ta["rig"](cls, overrides=M0, render=False, tube=tube, drop_islands=drop_islands)["weights"]["islands"]}
     out["torso_islands"] = torso_islands(torso_ids)
     out["knee"] = widen_knee(knee_band)
-    out["joints"] = refine_weights(joints)
+    out["joints"] = refine_weights(joints, neck_band=neck_band, neck_colour=neck_colour, shoulder_blend=shoulder_blend, shoulder_top=shoulder_top)
+    if elbow_band:
+        out["elbow"] = soften_elbow(elbow_band)
+    if mirror_arm:
+        out["mirror"] = mirror_shoulder(mirror_arm)
+    if collar:
+        out["collar"] = collar_weights()
     out["neck_sunk"] = sink_neck()
     out["chin"] = None      # clear_chin() tore the collar and did not remove the specks: not used
     bpy.ops.wm.save_mainfile()
@@ -950,7 +1126,7 @@ def _ss(t):
     t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 
 
-def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018):
+def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018, eye_islands=(), blink_reach=1.6, jaw_rise=None, teeth_back=0.012):
     """Blink and MouthClose for ToyBody (RBody's vertex order), as {shape: {vertex: delta}} in RBody's space; kept in
     driver_namespace['shapes'] and export/ToyN<Class>Rig.shapes.json for toy_auto.export.
     Blink: the eye is PAINTED on the face: the face's vertices round it are squashed onto the eye's middle line so
@@ -969,24 +1145,31 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
     shapes = {}
     info = {}
     # ---- Blink
-    ins = sk.iid == insert
+    inserts = tuple(insert) if isinstance(insert, (tuple, list)) else (insert,)
+    ins = np.isin(sk.iid, inserts)
     mouth_top = float(Z[ins].max())
-    if eye_box is None:
+    boxes = []
+    for k in eye_islands:                       # eyes modelled as their own islands (Heavy's black ovals)
+        e = sk.iid == k
+        if e.any():
+            boxes.append((float(X[e].min()), float(X[e].max()), float(Z[e].min()), float(Z[e].max())))
+    if eye_box is not None:
+        boxes += list(eye_box) if isinstance(eye_box[0], (tuple, list)) else [tuple(eye_box)]
+    if not boxes:
         m = head & whiteish & (sk.iid == sk.main) & (Z > mouth_top + 0.02 * Hh) & (Y < hy)
-        eye_box = (float(X[m].min()), float(X[m].max()), float(Z[m].min()), float(Z[m].max())) if m.sum() >= 3 else None
+        if m.sum() >= 3:
+            boxes.append((float(X[m].min()), float(X[m].max()), float(Z[m].min()), float(Z[m].max())))
     d = np.zeros((n, 3))
-    if eye_box:
-        x0, x1, z0, z1 = eye_box
+    brow = np.isin(sk.iid, tuple(brow_islands)) if brow_islands else np.zeros(n, bool)
+    for x0, x1, z0, z1 in boxes:
         xc, zc = (x0 + x1) / 2, (z0 + z1) / 2
         rx, rz = (x1 - x0) / 2 + 0.004 * Hh, (z1 - z0) / 2 + 0.004 * Hh
         rho = np.sqrt(((X - xc) / rx) ** 2 + ((Z - zc) / rz) ** 2)
-        m = head & (sk.iid == sk.main) & (Y < hy) & (rho < 1.6)
-        d[m, 2] = ((zc - Z) * blink_squash * (1 - _ss((rho - 1.0) / 0.6)))[m]
-        for k in brow_islands:
-            b = sk.iid == k
-            if b.any() and abs(float(X[b].mean()) - xc) < 3 * rx:
-                d[b, 2] = -0.008 * Hh
-        info["eye_box"] = [round(v, 1) for v in eye_box]; info["blink_verts"] = int((np.abs(d[:, 2]) > 1e-4).sum())
+        m = head & ~brow & ~ins & (Y < hy) & (rho < blink_reach)
+        d[m, 2] = ((zc - Z) * blink_squash * (1 - _ss((rho - 1.0) / (blink_reach - 1.0))))[m]
+    if boxes and brow.any():
+        d[brow, 2] = -0.008 * Hh
+    info["eye_boxes"] = [[round(v, 1) for v in b] for b in boxes]; info["blink_verts"] = int((np.abs(d[:, 2]) > 1e-4).sum())
     shapes["Blink"] = d
     # ---- MouthClose
     wt = ins & whiteish
@@ -1016,6 +1199,24 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
     d[below, 2] = ((gap + lip_over * Hh) * g * lat(X))[below]
     above = region & ~ins & (Z > T(X) - 0.004 * Hh) & (Z < T(X) + 0.02 * Hh)
     d[above, 2] = (-(T(X) - line(X)) * (1 - _ss((Z - T(X)) / (0.02 * Hh))) * lat(X))[above]
+    if jaw_rise is not None:
+        # "miệng chỉ cần mấp máy đóng hờ thôi, không cần đóng hết": only the jaw comes up a little (lower lip, chin,
+        # a tongue: everything of the head below the upper teeth), fading out down the chin; teeth and upper lip stay
+        # SOFT edges: with the hard mask (below the teeth's bottom line, cut off 2% of the height beside the mouth)
+        # the lip's inner rim was sheared at the corners of the mouth, its faces turned their backs and the white
+        # teeth sheet behind showed as two white specks outside the mouth (Demoman). The rise now fades out sideways
+        # over 6% of the height and upwards over 1.5%, and reaches a little past the mouth's corners.
+        d = np.zeros((n, 3))
+        wide = 0.06 * Hh
+        lat_j = _ss((X - (xl - wide)) / wide) * _ss(((xr + wide) - X) / wide)
+        up_j = 1 - _ss((Z - (B(X) - 0.004 * Hh)) / (0.015 * Hh))
+        jaw = head & front & ~ins & (X > xl - wide) & (X < xr + wide) & (Z < B(X) + 0.012 * Hh)
+        d[jaw, 2] = (jaw_rise * Hh * g * lat_j * up_j)[jaw]
+        # ... and the teeth step back a little behind the lips while the jaw is up: the flattened teeth sheet lies
+        # almost flush with the lower lip, and the risen lip (it curves back at the corners) let the sheet's lower
+        # corners poke through - the specks were still there after the soft edges alone
+        d[ins, 1] = teeth_back * Hh
+        below = jaw
     shapes["MouthClose"] = d * close
     info.update({"mouth_x": [round(xl, 1), round(xr, 1)], "gap_mid": round(float(T(0) - B(0)), 1), "insert": int(ins.sum()),
                  "lower": int((below & (np.abs(d[:, 2]) > 0.05)).sum()), "upper": int((above & (np.abs(d[:, 2]) > 0.02)).sum())})
@@ -1393,3 +1594,259 @@ def teeth_normals(insert, obj="RBody", normal=(0.0, -0.94, 0.34)):
     me.normals_split_custom_set([tuple(float(x) for x in v) for v in cur])
     me.update()
     return {"corners": k, "of": nl}
+
+
+# ------------------------------------------------------------------------------------------------- Heavy's details
+def _body_image(ob):
+    mat = ob.data.materials[0]
+    imgs = [n.image for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and not any(k in n.image.name.lower() for k in ("metal", "normal", "rough"))]
+    return imgs[0]
+
+
+def flat_island_colour(island, obj="RBody", bright=0.62, lighten=1.0, facing=None):
+    """An island of one material whose texture carries painted highlights (the Heavy's tongue: pink with large white
+    glints; under the toon shader the whole piece read as white teeth, and Tho took it for a lower row of teeth I
+    had painted). The island's texels brighter than `bright` in every channel take the island's median colour of
+    the others. Changes the body image in the .blend: run before team_textures."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    im = _body_image(ob); S = im.size[0]
+    px = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)
+    uv = np.zeros(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    iid = np.zeros(len(me.vertices), np.int32); me.attributes["island"].data.foreach_get("value", iid)
+    mask = np.zeros((S, S), bool)
+    # facing: (axis, min) keeps only the faces whose normal's component on that axis is above min, e.g. ("z", 0.35) =
+    # the faces that look UP. The Heavy's lower piece is a row of lower TEETH (front, white - correct) with the
+    # TONGUE lying behind it (top, pink with white glints): flattening the whole island painted the teeth red too.
+    ai = {"x": 0, "y": 1, "z": 2}
+    for p in me.polygons:
+        if iid[p.vertices[0]] != island:
+            continue
+        if facing is not None and p.normal[ai[facing[0]]] < facing[1]:
+            continue
+        t = uv[list(p.loop_indices)[:3]] * S
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, S)
+        xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5); a, b, c = t
+        den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(den) < 1e-9:
+            continue
+        l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den; l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den; l3 = 1 - l1 - l2
+        pad = 0.3 if facing is None else 0.02
+        mask[y0:y1, x0:x1] |= (l1 >= -pad) & (l2 >= -pad) & (l3 >= -pad)
+    sub = px[..., :3][mask]
+    glint = sub.min(1) > bright
+    if (~glint).sum() < 10:
+        return {"texels": int(mask.sum()), "changed": 0}
+    med = np.median(sub[~glint], axis=0) * lighten
+    yy, xx = np.where(mask)
+    sel = glint
+    px[yy[sel], xx[sel], :3] = np.clip(med, 0, 1)
+    im.pixels.foreach_set(px.ravel()); im.update()
+    try:
+        im.pack()
+    except Exception:
+        pass
+    return {"texels": int(mask.sum()), "changed": int(sel.sum()), "colour": [round(float(x), 2) for x in med]}
+
+
+def tidy_bandolier(objs=("PA", "RBody"), zr=(0.35, 0.86), casing_len=(0.06, 0.105), casing_r=0.017, snap=True, belt_min=0.17):
+    """A belt of cartridges that Meshy makes as dozens of loose islands with ragged sides and a streaked texture.
+    Per object (PA keeps it through every reweigh, RBody is what is exported), by shape and colour only:
+      casing = a loose island on the torso, long and thin (length casing_len x height, radius < casing_r x height),
+               not orange; tip = a loose island on the torso that is orange (copper)
+      - every casing's vertices are snapped onto a clean cylinder round the island's own axis (median radius)
+      - every casing face takes ONE texel (the calmest texel near the casings' median colour), every tip face one
+        copper texel: no streaks, no blots.
+    Larger mixed islands of the belt are coloured face by face (orange -> the copper texel, the rest -> the casing
+    texel) and keep their shape."""
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        im = _body_image(ob); S = im.size[0]
+        px = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)[..., :3]
+        col = vertex_colours(ob)
+        n = len(me.vertices)
+        co = np.array([v.co[:] for v in me.vertices])
+        iid = np.zeros(n, np.int32); me.attributes["island"].data.foreach_get("value", iid)
+        zmin = co[:, 2].min(); H = co[:, 2].max() - zmin
+        sizes = np.bincount(iid); main = int(np.argmax(sizes))
+        xw = np.abs(co[iid == main][:, 0])
+        is_orange = lambda c: (c[..., 0] > 0.45) & (c[..., 1] / np.maximum(c[..., 0], 1e-6) > 0.38) & (c[..., 1] / np.maximum(c[..., 0], 1e-6) < 0.78) & (c[..., 2] < 0.4 * c[..., 0] + 0.12)
+        casings, tips, mixed = [], [], []
+        for k in np.unique(iid):
+            if k == main:
+                continue
+            idx = np.where(iid == k)[0]
+            c = co[idx]; cen = c.mean(0)
+            zr_ = (cen[2] - zmin) / H
+            if not (zr[0] < zr_ < zr[1]) or len(idx) < 40:
+                continue
+            w, v = np.linalg.eigh(np.cov((c - cen).T))
+            ax = v[:, 2]; L = float(np.ptp((c - cen) @ ax)); r = float(np.sqrt(max(w[0] + w[1], 0)))
+            mc = col[idx].mean(0)
+            if is_orange(mc):
+                tips.append(k)
+            elif casing_len[0] * H < L < casing_len[1] * H and r < casing_r * H and mc.max() < 0.5:
+                casings.append((k, cen, ax))
+            elif L < 0.16 * H and r < 0.03 * H and mc.max() < 0.5 and is_orange(col[idx]).mean() > 0.05:
+                mixed.append(k)
+        if not casings:
+            out[name] = {"casings": 0}; continue
+        uv = np.zeros(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+        lv = np.zeros(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", lv)
+        xi = np.clip((uv[:, 0] * S).astype(int), 2, S - 3); yi = np.clip((uv[:, 1] * S).astype(int), 2, S - 3)
+
+        def calm_texel(loop_mask, want=None):
+            li = np.where(loop_mask)[0]
+            cs = px[yi[li], xi[li]]
+            med = np.median(cs, axis=0) if want is None else np.array(want)
+            var = np.zeros(len(li))
+            for dy, dx in ((2, 0), (-2, 0), (0, 2), (0, -2)):
+                var = np.maximum(var, np.abs(px[yi[li] + dy, xi[li] + dx] - cs).max(1))
+            score = np.abs(cs - med).sum(1) + 2.0 * var
+            b = li[int(np.argmin(score))]
+            return uv[b].copy(), px[yi[b], xi[b]]
+        cas_ids = [k for k, _, _ in casings]
+        u_cas, c_cas = calm_texel(np.isin(iid[lv], cas_ids))
+        u_tip, c_tip = calm_texel(np.isin(iid[lv], tips) & is_orange(px[yi, xi])) if tips else (u_cas, c_cas)
+        # shapes
+        moved = 0.0
+        if snap:
+            for k, cen, ax in casings:
+                idx = np.where(iid == k)[0]
+                rel = co[idx] - cen
+                t = rel @ ax
+                rad = rel - np.outer(t, ax)
+                rr = np.linalg.norm(rad, axis=1)
+                r0 = float(np.median(rr[rr > 0.3 * np.median(rr)]))
+                keep_end = np.abs(t) > 0.46 * np.ptp(t)          # the two end caps keep their centre vertices
+                new = rad / np.maximum(rr, 1e-9)[:, None] * r0
+                new[rr < 0.35 * r0] = rad[rr < 0.35 * r0]
+                p_new = cen + np.outer(t, ax) + new
+                moved = max(moved, float(np.linalg.norm(p_new - co[idx], axis=1).max()))
+                for i, p in zip(idx, p_new):
+                    me.vertices[int(i)].co = p
+        # the stretch of the belt that is part of the main mesh: the belt lies in a plane (a sash), fitted through
+        # the casings' centres; main-mesh vertices in that slab that are lighter than the vest under it are belt
+        in_belt = None
+        if len(casings) >= 6:
+            cc = np.array([c for _, c, _ in casings]); c0 = cc.mean(0)
+            w_, v_ = np.linalg.eigh(np.cov((cc - c0).T)); nrm_ = v_[:, 0]
+            half = 0.5 * np.median([np.ptp((co[iid == k] - c) @ a) for k, c, a in casings]) + 0.02 * H
+            in_belt = (iid == main) & (np.abs((co - c0) @ nrm_) < half) & (co[:, 2] > zmin + zr[0] * H) & (co[:, 2] < zmin + zr[1] * H)
+        # colours
+        uvd = me.uv_layers.active.data
+        nf = {"casing": 0, "tip": 0}
+        for p in me.polygons:
+            k = iid[p.vertices[0]]
+            if k in cas_ids:
+                u = u_cas; nf["casing"] += 1
+            elif k in tips or k in mixed:
+                u = u_tip if is_orange(col[list(p.vertices)].mean(0)) else u_cas
+                nf["tip" if u is u_tip else "casing"] += 1
+            elif k == main and in_belt is not None and in_belt[list(p.vertices)].all():
+                mc = col[list(p.vertices)].mean(0)
+                if is_orange(mc):
+                    u = u_tip
+                elif mc.max() > belt_min:
+                    u = u_cas
+                else:
+                    continue
+                nf["main"] = nf.get("main", 0) + 1
+            else:
+                continue
+            for li in p.loop_indices:
+                uvd[li].uv = (float(u[0]), float(u[1]))
+        me.update()
+        out[name] = {"casings": len(casings), "tips": len(tips), "mixed": len(mixed), "max_move_pct": round(moved / H * 100, 2),
+                     "casing_colour": [round(float(x), 2) for x in c_cas], "tip_colour": [round(float(x), 2) for x in c_tip], "faces": nf}
+    return out
+
+
+def restore_pa(cls):
+    """PA back from blend/ToyN<Class>_night.blend (the welded Meshy mesh of the night run, before any repair)."""
+    ta = TA()
+    night = os.path.join(ta["CHAR"], "blend", "ToyN%s_night.blend" % cls)
+    with bpy.data.libraries.load(night) as (src, dst):
+        dst.meshes = [m for m in src.meshes if m == "PA"]
+    new = dst.meshes[0]
+    pa = bpy.data.objects["PA"]; old = pa.data
+    pa.data = new; old.name = "PA_old"; new.name = "PA"
+    bpy.data.meshes.remove(old)
+    return {"verts": len(new.vertices)}
+
+
+def restore_image(cls):
+    """The body texture's pixels back from blend/ToyN<Class>_night.blend (undoes flat_island_colour and the like)."""
+    ta = TA()
+    ob = bpy.data.objects["RBody"]; im = _body_image(ob)
+    night = os.path.join(ta["CHAR"], "blend", "ToyN%s_night.blend" % cls)
+    before = set(bpy.data.images)
+    with bpy.data.libraries.load(night) as (src, dst):
+        dst.images = [n for n in src.images if n == im.name or n == im.name.split(".")[0]]     # 'Image_0.001' here is 'Image_0' there
+    new = [i for i in bpy.data.images if i not in before]
+    if not new:
+        return {"restored": False}
+    px = np.array(new[0].pixels[:], dtype=np.float32)
+    if len(px) != len(im.pixels):
+        return {"restored": False, "why": "size"}
+    diff = float(np.abs(px - np.array(im.pixels[:], dtype=np.float32)).max())
+    im.pixels.foreach_set(px); im.update()
+    bpy.data.images.remove(new[0])
+    return {"restored": True, "max_diff": round(diff, 3)}
+
+
+def paint_tongue(island, rho_max=0.78, bright=0.62, obj="RBody"):
+    """An island that is a row of lower teeth with the tongue inside it, BOTH painted white by Meshy (Heavy: under
+    the toon shader one white lump; Tho: the white inside is the tongue, and the row round it is teeth that must stay
+    white). The tongue is the middle of the island seen from above: faces whose centre lies within rho_max of the
+    island's half-extents (an ellipse in x / y) have their bright texels painted the island's own red (the median
+    of its texels that are not bright); the outer arc - the teeth - is not touched."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    im = _body_image(ob); S = im.size[0]
+    px = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)
+    uv = np.zeros(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    iid = np.zeros(len(me.vertices), np.int32); me.attributes["island"].data.foreach_get("value", iid)
+    co = np.array([v.co[:] for v in me.vertices])
+    c = co[iid == island]
+    cen = (c.min(0) + c.max(0)) / 2; half = (c.max(0) - c.min(0)) / 2
+
+    def raster(p, pad):
+        t = uv[list(p.loop_indices)[:3]] * S
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, S)
+        xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5); a, b, cc = t
+        den = (b[1] - cc[1]) * (a[0] - cc[0]) + (cc[0] - b[0]) * (a[1] - cc[1])
+        if abs(den) < 1e-9:
+            return None
+        l1 = ((b[1] - cc[1]) * (xs - cc[0]) + (cc[0] - b[0]) * (ys - cc[1])) / den; l2 = ((cc[1] - a[1]) * (xs - cc[0]) + (a[0] - cc[0]) * (ys - cc[1])) / den; l3 = 1 - l1 - l2
+        return x0, y0, x1, y1, (l1 >= -pad) & (l2 >= -pad) & (l3 >= -pad)
+    allm = np.zeros((S, S), bool); tong = np.zeros((S, S), bool); teeth = np.zeros((S, S), bool)
+    nt = 0
+    for p in me.polygons:
+        if iid[p.vertices[0]] != island:
+            continue
+        r = raster(p, 0.05)
+        if r is None:
+            continue
+        x0, y0, x1, y1, m = r
+        allm[y0:y1, x0:x1] |= m
+        pc = np.array(p.center)
+        rho = math.sqrt(((pc[0] - cen[0]) / half[0]) ** 2 + ((pc[1] - cen[1]) / half[1]) ** 2)
+        if rho < rho_max:
+            x0, y0, x1, y1, m2 = raster(p, 0.6)          # wide: the texels on the faces' edges too (white hairlines)
+            tong[y0:y1, x0:x1] |= m2; nt += 1
+        else:
+            teeth[y0:y1, x0:x1] |= m
+    tong &= ~teeth                       # a texel shared with a teeth face stays as it is
+    sub = px[..., :3]
+    dark = allm & (sub.min(-1) <= bright)
+    if dark.sum() < 10:
+        return {"tongue_faces": nt, "changed": 0}
+    red = np.median(sub[dark], axis=0)
+    sel = tong & (sub.min(-1) > bright * 0.8)
+    sub[sel] = red
+    im.pixels.foreach_set(px.ravel()); im.update()
+    try:
+        im.pack()
+    except Exception:
+        pass
+    return {"tongue_faces": nt, "changed": int(sel.sum()), "colour": [round(float(x), 2) for x in red]}
