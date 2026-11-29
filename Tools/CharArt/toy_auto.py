@@ -11,7 +11,7 @@
 Everything is rebuilt from the .blend (scene custom properties) so a later session can go on from any step.
 The method is the Demoman's: every joint is placed by the ratio of the new model to the ORIGINAL skeleton, the
 clips are baked with toy_retarget.bake_clip and the default POSTURE, with no per-character per-frame hooks."""
-import bpy, bmesh, numpy as np, json, os, math, heapq, glob, time, traceback
+import bpy, bmesh, numpy as np, json, os, math, heapq, glob, time, traceback, gc
 from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
@@ -55,6 +55,20 @@ def rt():
         exec(compile(open(os.path.join(CHAR, "toy_retarget.py"), encoding="utf-8").read(), "toy_retarget.py", "exec"), g)
         ns["rt"] = g
     return ns["rt"]
+
+
+def write_json(path, obj):
+    """Through a temp file + replace, with retries: writing straight over a file written a moment ago fails now and
+    then on this PC ("[Errno 22] Invalid argument" = Win32 1224, the file is mapped by a scanner)."""
+    tmp = "%s.%d.tmp" % (path, int(time.time() * 1000) % 100000)
+    with open(tmp, "w") as f:
+        json.dump(obj, f)
+    for attempt in range(12):
+        try:
+            os.replace(tmp, path); return
+        except OSError:
+            gc.collect(); time.sleep(0.5)
+    os.replace(tmp, path)
 
 
 def props():
@@ -212,7 +226,7 @@ def cut_back(y_cut, x0, x1, z0, z1, uv_at, drop=()):
 
 
 # ------------------------------------------------------------------------------------------------------- rendering
-def shot_sheet(name, views, show, res=420, cols=None):
+def shot_sheet(name, views, show, res=420, cols=None, color="TEXTURE"):
     """views: [(target, yaw, pitch, size)] rendered with workbench and tiled into one PNG (few images = little context)."""
     os.makedirs(SHOTS, exist_ok=True)
     sc = bpy.context.scene
@@ -221,20 +235,25 @@ def shot_sheet(name, views, show, res=420, cols=None):
         if o.type in ("MESH", "ARMATURE"):
             o.hide_render = o.name not in show
     sc.render.engine = "BLENDER_WORKBENCH"
-    sh = sc.display.shading; sh.light = "STUDIO"; sh.color_type = "TEXTURE"; sh.show_backface_culling = True
+    sh = sc.display.shading; sh.light = "STUDIO"; sh.color_type = color; sh.show_backface_culling = True
     if sc.world is None:
         sc.world = bpy.data.worlds.new("World")
     sc.world.color = (0.72, 0.74, 0.78)       # an empty file renders on black otherwise
     sc.render.resolution_x = res; sc.render.resolution_y = res; sc.render.film_transparent = False
     tiles = []
-    tmp = os.path.join(SHOTS, "_tmp.png")
-    for target, yaw, pitch, size in views:
+    import tempfile
+    for vi, (target, yaw, pitch, size) in enumerate(views):
+        tmp = os.path.join(tempfile.gettempdir(), "toy_shot_%d_%d.png" % (os.getpid(), vi))
         cam.data.type = "ORTHO"; cam.data.ortho_scale = size; cam.data.clip_start = 1; cam.data.clip_end = 5000
         y = math.radians(yaw); p = math.radians(pitch)
         d = Vector((math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
         cam.location = Vector(target) + d * 900; cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler(); sc.camera = cam
         sc.render.filepath = tmp
-        bpy.ops.render.render(write_still=True)
+        for attempt in range(5):               # the preview folder is watched: a write now and then fails
+            try:
+                bpy.ops.render.render(write_still=True); break
+            except RuntimeError:
+                time.sleep(0.4)
         im = bpy.data.images.load(tmp)
         tiles.append(np.array(im.pixels[:], dtype=np.float32).reshape(res, res, 4).copy())
         bpy.data.images.remove(im)
@@ -952,7 +971,10 @@ def make_hose(g, rest, GUN, attach, out1=(-28.0, 14.0, -26.0), out2=(-40.0, 16.0
     return post
 
 
-def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), hose_attach=None):
+def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), hose_attach=None, only=None, stand_post=None,
+         stand_prefix=("stand_", "selectionmenu")):
+    """only: lower-case take prefixes to bake again, every other clip is kept from the existing .clips.bin.
+    stand_post: bake_clip post hook for the takes that stand in place (stand_prefix), e.g. toy_fix.stand_post(rest)."""
     g = rt()
     rig = bpy.data.objects["ToyRig"]; rest = bpy.app.driver_namespace.get("rest")
     M = P("M")
@@ -1020,6 +1042,18 @@ def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), h
     LOG = BASE + ".bake.log"
     hose_post = make_hose(g, rest, gun_scale, hose_attach) if hose_attach is not None else None
     state = {"i": 0, "clips": {}, "stats": {}, "t0": time.time()}
+    if only:
+        idx0 = json.load(open(BASE + ".clips.json")); nb0 = len(idx0["bones"])
+        with open(BASE + ".clips.bin", "rb") as fh:      # not np.fromfile: the write at the end then failed (Errno 22)
+            raw0 = np.frombuffer(fh.read(), dtype="<f4")
+        for c in idx0["clips"]:
+            state["clips"][c["name"]] = raw0[c["offset"]:c["offset"] + c["frames"] * nb0 * 12].reshape(c["frames"], nb0, 12).copy()
+        if os.path.exists(BASE + ".bake_stats.json"):
+            state["stats"] = json.load(open(BASE + ".bake_stats.json"))
+        all_jobs = jobs
+        jobs = [j for j in jobs if j[2].lower().startswith(tuple(only))]
+    else:
+        all_jobs = jobs
     open(LOG, "w").write("start %d jobs\n" % len(jobs))
     post = posture or g["POSTURE"]
 
@@ -1029,9 +1063,12 @@ def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), h
             while state["i"] < len(jobs) and time.time() - t < 4.0:
                 on, an, tk, add, two, hold = jobs[state["i"]]
                 lg = bpy.data.objects[on].get("clip_file") in left_gun_tags
+                hook = hose_post if lg else None
+                if stand_post is not None and not add and tk.lower().startswith(stand_prefix):
+                    hook = stand_post if hook is None else (lambda O, R, pos, a_=hook, b_=stand_post: (a_(O, R, pos), b_(O, R, pos)))
                 fr, st = g["bake_clip"](bpy.data.objects[on], bpy.data.actions[an], rig, rest, gun_scale, two_handed=two, hold=hold, lift=2.0, posture=post,
                                         additive=add, torso=torso, arm_radius=(10.0 * k, 9.0 * k, 8.5 * k, 7.0 * k), max_push=(16.0 * k, 18.0 * k), max_gun=6.0 * k,
-                                        left_gun=lg, post=hose_post if lg else None)
+                                        left_gun=lg, post=hook)
                 state["clips"][tk] = fr; st["additive"] = add; st["two"] = two; state["stats"][tk] = st
                 state["i"] += 1
             open(LOG, "a").write("%d/%d %.0fs\n" % (state["i"], len(jobs), time.time() - state["t0"]))
@@ -1048,8 +1085,15 @@ def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), h
                             state["clips"][u] = state["clips"][have[cand.lower()]]; alias[u] = have[cand.lower()]; break
                 state["alias"] = alias
                 open(LOG, "a").write("alias %s\n" % json.dumps(alias))
-                g["write_clips"](BASE, g["export_bones"](rig), state["clips"])
-                idx = json.load(open(BASE + ".clips.json")); idx["additive"] = [j[2] for j in jobs if j[3]]; idx["gun_scale"] = gun_scale
+                for attempt in range(8):          # a handle of ours not collected yet makes the open fail (Errno 22)
+                    gc.collect()
+                    try:
+                        g["write_clips"](BASE, g["export_bones"](rig), state["clips"]); break
+                    except OSError:
+                        if attempt == 7:
+                            raise
+                        time.sleep(1.0)
+                idx = json.load(open(BASE + ".clips.json")); idx["additive"] = [j[2] for j in all_jobs if j[3]]; idx["gun_scale"] = gun_scale
                 json.dump(idx, open(BASE + ".clips.json", "w"))
                 json.dump({k2: {a: (b if isinstance(b, bool) else float(b)) for a, b in v.items()} for k2, v in state["stats"].items()}, open(BASE + ".bake_stats.json", "w"))
                 open(LOG, "a").write("DONE\n"); return None
@@ -1139,7 +1183,7 @@ def make_lod(tris=7000):
     return len(lod.data.polygons)
 
 
-def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_keep_islands=(), skin_guard=True, keep_rigid=True):
+def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_keep_islands=(), skin_guard=True, keep_rigid=True, cloth_value=0.0, tex_name=None):
     """Toy<..>_red.png = the Meshy texture; _blue.png = its reds turned blue outside the UV of the head (skin, lips)
     and of the rigid accessories."""
     ob = bpy.data.objects["RBody"]; me = ob.data
@@ -1158,22 +1202,55 @@ def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_kee
         rig1 = keep_rigid and len(v.groups) == 1 and v.groups[0].weight > 0.999 and iid[v.index] != body      # rigid accessory
         vkeep[v.index] = w > 0.5 or rig1 or iid[v.index] in extra_keep_islands
     uv = np.array([d.uv[:] for d in me.uv_layers.active.data])
-    keep = np.zeros((S, S), bool)
-    for p in me.polygons:
-        if not vkeep[list(p.vertices)].all():
-            continue
-        t = uv[list(p.loop_indices)[:3]] * S
-        if np.ptp(t, axis=0).max() > 110:
-            continue
-        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 2, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 3, S)
-        if x1 <= x0 or y1 <= y0:
-            continue
-        xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5); a, b, c = t
-        den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
-        if abs(den) < 1e-9:
-            continue
-        l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den; l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den; l3 = 1 - l1 - l2
-        keep[y0:y1, x0:x1] |= (l1 >= -0.15) & (l2 >= -0.15) & (l3 >= -0.15)
+
+    def raster(face_ok, pad=0.15):
+        mask = np.zeros((S, S), bool)
+        for p in me.polygons:
+            if not face_ok(p):
+                continue
+            t = uv[list(p.loop_indices)[:3]] * S
+            if np.ptp(t, axis=0).max() > 110:
+                continue
+            x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 2, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 3, S)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5); a, b, c = t
+            den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(den) < 1e-9:
+                continue
+            l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den; l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den; l3 = 1 - l1 - l2
+            mask[y0:y1, x0:x1] |= (l1 >= -pad) & (l2 >= -pad) & (l3 >= -pad)
+        return mask
+    keep = raster(lambda p: vkeep[list(p.vertices)].any() if cloth_value > 0 else vkeep[list(p.vertices)].all())
+    cloth = None
+    if cloth_value > 0:
+        # Only the team's cloth changes colour: faces that are BRIGHT red at two of their corners at least. Dark
+        # red-brown leather (a vest, a collar's lining, boots) has the same hue and went blue in patches without this.
+        lv = np.zeros(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", lv)
+        xi = np.clip((uv[:, 0] * S).astype(int), 0, S - 1); yi = np.clip((uv[:, 1] * S).astype(int), 0, S - 1)
+        lc = px[yi, xi, :3]
+        lmx = lc.max(-1); lmn = lc.min(-1); ld = lmx - lmn; lsa = np.where(lmx > 1e-5, ld / np.maximum(lmx, 1e-5), 0); ldd = np.maximum(ld, 1e-6)
+        lh = np.where(lmx == lc[:, 0], ((lc[:, 1] - lc[:, 2]) / ldd) % 6, np.where(lmx == lc[:, 1], (lc[:, 2] - lc[:, 0]) / ldd + 2, (lc[:, 0] - lc[:, 1]) / ldd + 4)) / 6.0
+        lred = ((lh > hue[0]) | (lh < hue[1])) & (lsa > sat) & (lmx > cloth_value)
+        cand = [p for p in me.polygons if lred[list(p.loop_indices)].sum() >= 2]   # (all three left a badge's red star and border slivers red)
+        # ... in patches of some size: Meshy leaves specks of stray red on hidden faces (inside a collar, under a beard)
+        par = {}
+
+        def find(x):
+            while par.setdefault(x, x) != x:
+                par[x] = par[par[x]]; x = par[x]
+            return x
+        for p in cand:
+            vs = list(p.vertices)
+            for v in vs[1:]:
+                par[find(v)] = find(vs[0])
+        area = {}
+        for p in cand:
+            r_ = find(p.vertices[0]); area[r_] = area.get(r_, 0.0) + p.area
+        tot = sum(area.values()) or 1.0
+        big = {r_ for r_, a_ in area.items() if a_ >= 0.004 * tot}
+        ok_faces = {p.index for p in cand if find(p.vertices[0]) in big}
+        cloth = raster(lambda p: p.index in ok_faces, pad=0.05)
     r, g, b = px[..., 0], px[..., 1], px[..., 2]
     mx = px[..., :3].max(-1); mn = px[..., :3].min(-1); d = mx - mn
     sa = np.where(mx > 1e-5, d / np.maximum(mx, 1e-5), 0); dd = np.maximum(d, 1e-6)
@@ -1186,6 +1263,16 @@ def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_kee
         skin_h = float(np.median(hs[skin]))
         hue_hi = min(hue_hi, skin_h - 0.02)
     red = ((h > hue[0]) | (h < hue_hi)) & (sa > sat) & (mx > 0.06) & ~keep
+    if cloth is not None:
+        # + the cloth's own deep shadows (under a pouch, in a fold): crimson and strongly saturated at any brightness.
+        # Leather and dark skin are browner (hue towards orange) or greyer.
+        deep = ((h > 0.945) | (h < 0.008)) & (sa > 0.72)
+        nearc = cloth.copy()                   # ... and only next to the cloth in the texture (8 texels)
+        for _ in range(8):
+            g2 = nearc.copy()
+            g2[1:, :] |= nearc[:-1, :]; g2[:-1, :] |= nearc[1:, :]; g2[:, 1:] |= nearc[:, :-1]; g2[:, :-1] |= nearc[:, 1:]
+            nearc = g2
+        red &= cloth | (deep & nearc)
     h2 = 0.6 + np.where(h > 0.5, h - 1, h) * 0.5
 
     def hsv2rgb(h, s, v):
@@ -1193,7 +1280,9 @@ def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_kee
         return np.choose(i, [v, q, p, p, t, v]), np.choose(i, [t, v, v, q, p, p]), np.choose(i, [p, p, t, v, v, q])
     R, G_, B = hsv2rgb(h2, sa * 0.9, mx)
     out = px.copy(); out[..., 0] = np.where(red, R, r); out[..., 1] = np.where(red, G_, g); out[..., 2] = np.where(red, B, b)
-    for nm, arr in (("ToyN%s_red" % cls, px), ("ToyN%s_blue" % cls, out)):
+    base = tex_name or P("tex_name", "ToyN%s" % cls)      # a new name when Unity holds the old PNGs mapped (write fails)
+    setP("tex_name", base)
+    for nm, arr in ((base + "_red", px), (base + "_blue", out)):
         if nm in bpy.data.images:
             bpy.data.images.remove(bpy.data.images[nm])
         a = arr.copy(); a[..., 3] = 1
@@ -1205,6 +1294,8 @@ def textures(cls, keep_bones=("bip_head",), hue=(0.93, 0.04), sat=0.5, extra_kee
 def export(cls, body_elements=None):
     """Writes ToyN<Class>Rig.json (+ tuning, build settings). Clips are raw (the clip armature's space); Unity finds the
     turn that brings them into the rest space by itself (BuildRig: clip space candidates)."""
+    gc.collect()      # json.dump(open(...)) below leaves handles to the garbage collector; a second export in the
+    #                   same Blender session then failed to open the same files ("[Errno 22] Invalid argument")
     g = {"__name__": "toy_pipeline_m"}
     exec(compile(open(os.path.join(CHAR, "toy_pipeline.py"), encoding="utf-8").read(), "toy_pipeline.py", "exec"), g)
     arm = bpy.data.objects["ToyArm"]; rig = bpy.data.objects["ToyRig"]
@@ -1216,8 +1307,28 @@ def export(cls, body_elements=None):
     extra = P("extra_parts", {})
     for part, info in extra.items():
         parts.append((info["object"], part))
-    stats = g["export_toy"](arm, {b.name: G @ b.matrix_local for b in arm.data.bones}, {}, {}, parts, BASE + ".json")
-    d = json.load(open(BASE + ".json"))
+    raw_out = "%s.raw%d.json" % (BASE, int(time.time() * 1000) % 100000)
+    # triangles only (BuildMesh reads the index list three by three): a decimated LOD can keep a quad, a filled hole
+    # too. Triangulating keeps the vertices and their order, so the face shapes stay valid.
+    for obj_name, _part in parts:
+        me_ = bpy.data.objects[obj_name].data
+        if any(len(pl.vertices) != 3 for pl in me_.polygons):
+            bm_ = bmesh.new(); bm_.from_mesh(me_)
+            bmesh.ops.triangulate(bm_, faces=[f for f in bm_.faces if len(f.verts) != 3])
+            bm_.to_mesh(me_); bm_.free(); me_.update()
+    # face shapes (toy_fix.face_shapes): deltas per vertex of RBody, valid while RBody keeps its vertex count
+    shapes = None
+    sj = BASE + ".shapes.json"
+    if os.path.exists(sj):
+        with open(sj) as fh:
+            sd = json.load(fh)
+        if sd.get("verts") == len(bpy.data.objects["RBody"].data.vertices):
+            shapes = {"ToyBody": {nm: {int(i): v for i, v in dl.items()} for nm, dl in sd["shapes"].items()}}
+    stats = g["export_toy"](arm, {b.name: G @ b.matrix_local for b in arm.data.bones}, {}, {}, parts, raw_out, shapes=shapes)
+    stats["shapes"] = sorted(shapes["ToyBody"]) if shapes else []
+    with open(raw_out) as fh:
+        d = json.load(fh)
+    os.remove(raw_out)
     flat = lambda m: [round(float(x), 6) for r in m for x in r]
     d["rig_rest"] = {b.name: flat(Gi @ rest[b.name]) for b in arm.data.bones}
     d["old_rest"] = {b.name: flat(b.matrix_local) for b in arm.data.bones}
@@ -1237,11 +1348,11 @@ def export(cls, body_elements=None):
         rt()["set_action"](o, a); bpy.context.scene.frame_set(int(a.frame_range[0])); bpy.context.view_layer.update()
         d["check_clip"] = a.name.split("|")[-1]
         d["check_old"] = {n: flat(o.pose.bones[n].matrix) for n in ("bip_pelvis", "bip_spine_3", "bip_head", "bip_hand_L", "bip_hand_R", "bip_foot_L")}
-    json.dump(d, open(BASE + ".json", "w"))
-    json.dump({"pelvisLevel": 0, "waistRelax": 0, "upperBackKeep": 0, "neckRelax": 0, "headUpright": 0}, open(BASE + ".tuning.json", "w"))
-    build = {"class": cls, "rig": "ToyN%sRig" % cls, "texture": "ToyN%s" % cls, "bodyElementParts": body_elements or [],
+    write_json(BASE + ".json", d)
+    write_json(BASE + ".tuning.json", {"pelvisLevel": 0, "waistRelax": 0, "upperBackKeep": 0, "neckRelax": 0, "headUpright": 0})
+    build = {"class": cls, "rig": "ToyN%sRig" % cls, "texture": P("tex_name", "ToyN%s" % cls), "bodyElementParts": body_elements or [],
              "materialsFrom": {part: info["old_mesh"] for part, info in extra.items()}}
-    json.dump(build, open(BASE + ".build.json", "w"))
+    write_json(BASE + ".build.json", build)
     return stats
 
 
@@ -1267,7 +1378,7 @@ def finish(cls, body_elements=None, lod_tris=7000, tex_kw=None):
 def blue_preview(cls):
     ob = bpy.data.objects["RBody"]; mat = ob.data.materials[0]
     node = [x for x in mat.node_tree.nodes if x.type == "TEX_IMAGE" and x.image and x.image.name == P("tex_node_image")][0]
-    orig = node.image; node.image = bpy.data.images["ToyN%s_blue" % cls]
+    orig = node.image; node.image = bpy.data.images[P("tex_name", "ToyN%s" % cls) + "_blue"]
     Hh = P("M")["height"]
     out = shot_sheet("%s_blue" % cls.lower(), [((0, 0, Hh * 0.5), 20, 6, Hh * 1.15), ((0, 0, Hh * 0.5), 200, 6, Hh * 1.15)], ["RBody"] + [v["object"] for v in P("extra_parts", {}).values()], res=420)
     node.image = orig

@@ -128,7 +128,7 @@ public static class ToyNightRun
 
     static string GunLine(string prefab, string clip, string item, float t)
     {
-        string r = ToyCharacterBuilder.Preview(prefab, clip, t, false, item, Path.Combine(ShotDir, "_tmp.png"), 180f, 64, 4f);
+        string r = ToyCharacterBuilder.Preview(prefab, clip, t, false, item, Path.Combine(Path.GetTempPath(), "toy_gun_check.png"), 180f, 64, 4f);
         if (r.StartsWith("no clip") || r.Contains("no clip '")) return "no clip";
         int i = r.IndexOf("gun in torso: ", StringComparison.Ordinal); int j = r.IndexOf(" ->", StringComparison.Ordinal);
         if (i < 0) return "?";
@@ -168,7 +168,7 @@ public static class ToyNightRun
                 ("stand_PRIMARY", 0.2f, true, w[0], 20f, 10f, true), ("a_runN_PRIMARY", 0.3f, true, w[0], 180f, 58f, false),
             };
             var sheet = new Texture2D(S * 4, S * 2, TextureFormat.RGB24, false);
-            string tmp = Path.Combine(ShotDir, "_tile.png");
+            string tmp = Path.Combine(Path.GetTempPath(), "toy_tile_check.png");
             for (int i = 0; i < views.Length; i++)
             {
                 var v = views[i];

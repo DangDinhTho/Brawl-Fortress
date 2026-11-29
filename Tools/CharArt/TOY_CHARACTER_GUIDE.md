@@ -680,3 +680,79 @@ chạy một nhân vật" của file đó (Blender: `setup` -> `rig` -> `bake` -
 - Texture xanh: màu da đọc ở đầu rồi chừa ra (`skin_guard`); nhân vật có mặt nạ đỏ (Spy) thì `keep_bones=()`,
   `keep_rigid=False` và hue hẹp.
 - Prefab cũ lưu scale xương (`TPS_Demoman` `bip_spine_1` 1,5): phép kiểm clip phải bỏ scale đó (đã sửa trong `BuildRig`).
+
+## 15. Tinh chỉnh sau lượt đêm (`toy_fix.py`, 29 Nov 2026) — làm trên Demoman trước
+
+Tho xem 9 nhân vật của lượt đêm: "tất cả đều đang bị kéo mesh biến dạng, móp, mesh bị hở, màu bị lem, chân cao chân
+thấp". `toy_auto.py` đã bỏ qua các luật ở bước 1.3 và bước 3 của guide này. `toy_fix.py` làm lại đúng luật, thứ tự:
+
+1. Lưu `M` (`export/ToyN<Class>Rig.M.json`) rồi `tf['repair'](drop=(...))` trên `PA`:
+   - Bỏ hẳn mảnh "rách" (Demoman: hai nhãn cầu, mảnh 6 / 7, 655 cạnh hở; mắt vẽ sẵn trên mặt nằm ngay dưới).
+   - Vòng hở nhỏ: `holes_fill` bỏ sót các vòng 4–6 cạnh; tự tạo mặt trên vòng đã xếp thứ tự. Phải ra `open_after` 0.
+   - Nếp gãy > 100° trong vùng một màu của mảnh chính: làm mịn, chặn 1,2% chiều cao.
+2. `tf['reweigh'](cls, M0)` = `ta['rig'](overrides=M0)` (khớp y như cũ nên clip đã bake vẫn dùng được) rồi:
+   - `torso_islands`: mảnh rời nằm trong vai (lựu đạn trước ngực) bị weight theo tay -> một xương thân.
+   - `widen_knee`: dải gối ±4,5% chiều cao (dải hẹp làm gấu quần phồng gãy thành gai).
+   - `refine_weights` -> `joint_cut`: đường cắt giữa cha / con dời về đường khép kín rẻ nhất (min-cut, chỗ đổi màu
+     và lõm), dải chuyển tiếp nằm hẳn một bên. Vai: mép tay áo / áo vest, trộn trong tay áo 0,30 x chiều dài tay.
+     Cổ tay: mép cổ tay áo. **Cổ**: không dùng màu (râu đen trên áo đen) mà lấy vòng hẹp nhất giữa "trên cổ áo" và
+     "dưới cằm"; phần râu là ống riêng dính vào cổ áo được nhận về đầu (`adopt_r`, chỉ nửa trước của đầu: cổ áo ôm
+     gáy sẽ bị nhận nhầm), đầu + râu cứng 100%.
+   - Kiểm: bản đồ weight (`color="VERTEX"` của `shot_sheet`) và `stretch()` (cạnh dài > 2,5 lần khi vào tư thế).
+     Lỗi đã gặp: vòng lặp ghi đè weight rồi đọc lại chính nó -> đỉnh rỗng rơi về `bip_pelvis` (gai sau tai).
+3. Chân: `ta['bake'](cls, only=("stand_", "selectionmenu"), stand_post=tf['stand_post'](rest, keep_stagger=0.25))`.
+   Clip đứng gốc so le hai bàn chân 25 đơn vị theo hướng nhìn + bàn chân nghiêng: trên chân ngắn thành "chân cao chân
+   thấp". Hook chỉ chạy trên clip đứng tại chỗ, không nhớ gì giữa các khung: bàn chân phẳng, mắt cá về độ cao nghỉ,
+   giữ 25% độ so le, thân nâng để chân không khuỵu thêm. Sau bake: hai đế 0,00 / 0,00; gia tốc hông / chân / tay
+   bằng bản đêm.
+4. `tf['finish'](cls)`: LOD bảo vệ mặt rất nhẹ (bảo vệ mạnh làm đỏ tay áo lem sang áo vest), texture
+   `ta['textures'](cls, cloth_value=0.28, tex_name="ToyN<Class>3")`: chỉ đổi đỏ -> xanh trên mặt lưới là vải đỏ SÁNG
+   (+ bóng đổ đỏ thẫm bão hoà sát vải); da tối và da thuộc nâu đỏ giữ nguyên.
+5. Unity giữ PNG đã import (ghi đè lỗi "Could not write image"): xuất texture sang TÊN MỚI. File vừa ghi có thể bị
+   máy quét giữ (Win32 1224 = Python `[Errno 22]`): `write_json` ghi qua file tạm + `os.replace`; `Preview` thử lại.
+
+Demoman sau tinh chỉnh: `preview/new/demoman_refined.png`. Còn lại: vài đốm xanh nhỏ ở mép râu / cổ áo (texel đỏ rác
+của Meshy), súng vẫn lấn thân như bản đêm (sticky 12–13 cm đứng), file `ToyNDemoman_*.png` / `ToyNDemoman2_*.png` cũ
+không còn dùng (chưa xoá).
+
+### 15b. Demoman, lượt hai của Tho (29 Nov 2026): "răng và hàm đang bị lỗi", "texture màu xanh đang bị lem nhiều chỗ (sau mông, các khớp...)", "hãy làm chớp mắt, mấp máy miệng"
+
+Thứ tự đầy đủ bây giờ: `repair` -> `fix_stretched_uv` -> `clean_mouth(<mảnh răng>)` -> `reweigh` -> `face_shapes` ->
+`finish(cls, tex_kw={"tex_name": ...})` -> `BuildNew`.
+
+- **Đốm màu ở cằm, mông, khớp = tam giác vá lỗ có UV vắt qua nhiều mảng texture** (279–295 tam giác; khung UV của một
+  tam giác rộng tới 1000 px nên nó vẽ mọi thứ nằm giữa các mảng). `fix_stretched_uv`: cả ba góc về MỘT texel của mặt
+  kề lành, chọn texel gần màu giữa nhất. Tôi đã đoán sai hai lần trước khi đo: "áo trong đâm qua cằm" (`clear_chin`,
+  làm rách cổ áo, đã bỏ) và "texel rác". Muốn biết đốm thuộc mặt nào thì liệt kê mặt theo vùng + khung UV, đừng đoán.
+- **Răng**: hàm răng là một mảnh rời sạch (Demoman: mảnh 19). Lỗi là (a) khoang miệng rác của lưới chính nằm sau nó
+  và (b) một vạt lưới THÂN từ gáy cổ áo xuyên qua đầu ra trước răng. `clean_mouth` xoá (a) — phải giới hạn độ sâu
+  bằng chính mảnh răng, lần đầu không giới hạn đã xoá luôn mảng cổ áo sau gáy (lỗ thủng; khôi phục `PA` từ
+  `ToyN<Class>_night.blend`). `sink_neck` (trong `reweigh`) hạ các đỉnh thân đứng trước mặt ở ngang miệng xuống ngực.
+- **Texture hai đội** (`team_textures`, thay `ta['textures']`): quyết định theo MẶT lưới chứ không theo từng texel.
+  Mỗi texel có "chủ" là mặt vẽ lên nó, texel ở rãnh giữa các mảng UV lấy chủ gần nhất (12 px) — lọc bilinear / mip
+  đọc các texel đó dọc mọi đường nối, trước đây chúng không thuộc ai nên để lại viền đỏ hoặc xanh. Mặt vải = đỏ sáng
+  hoặc đỏ thẫm bão hoà ở cả ba góc; phụ kiện rời không còn được miễn (viền đỏ nằm trên mép các túi).
+- **Blend shape** (`face_shapes(<mảnh răng>, brow_islands=...)`, lưu `export/ToyN<Class>Rig.shapes.json`, `ta['export']`
+  tự nạp khi số đỉnh `RBody` khớp): `Blink` ép vùng mắt VẼ trên mặt về đường giữa mắt (mắt không còn là lưới riêng);
+  `MouthClose` đưa mảnh răng lên đường khép và lùi sau môi, môi dưới + cằm + râu đi lên. `ToyProportions` chỉ chạy
+  hai shape này ở màn Home / chọn nhân vật. Làm lại `face_shapes` sau MỖI lần `reweigh` (thứ tự đỉnh có thể đổi).
+- `BuildMesh` cần toàn tam giác: `ta['export']` tự chia các mặt 4 cạnh còn sót (lỗi `IndexOutOfRange` ở dòng lật tam
+  giác).
+
+### 15c. Demoman, lượt ba (29 Nov 2026): "răng vẫn đang bị hở (hoặc lem màu, nói chung là không liền mạch)"
+
+- **Kiểm răng / miệng phải bằng ảnh Unity, không phải Blender.** Shader của game (`FlatKit/Stylized Surface With
+  Outline`, `_OutlineWidth` 1.2, không chỉnh được theo đỉnh) vẽ viền bằng một lớp vỏ đen. Mảnh răng của Meshy có hàng
+  trên nhô ra trước hàng dưới: mặt dưới của cái bậc quay lưng về camera, vỏ đen của nó phủ kín hàng răng dưới, cạnh
+  bên của một chiếc răng thành vạch đen dọc. Ảnh workbench của Blender không hề thấy lỗi này (tôi đã báo "răng sạch").
+- Sửa, theo thứ tự, sau `reweigh`: `whiten_teeth(<mảnh răng>)` (mặt bậc và các vệt đen giữa hai hàng lấy texel trắng
+  gần nhất; đóng vùng trắng trong không gian texture KHÔNG có tác dụng, màu đen nằm trên mặt khác) rồi
+  `flatten_teeth(<mảnh răng>)` (mọi đỉnh vùng răng về một mặt cong y = front(x): hết bậc). Cả hai chạy trên `PA` và
+  `RBody`. Sau đó `face_shapes` lại, `make_lod`, `team_textures` (tên mới), `export`, `BuildNew`.
+- Ảnh kiểm: `Preview(..., size 2000)` rồi cắt vùng miệng, ba góc (thẳng, từ dưới, chéo trên).
+- Lượt bốn ("sửa nốt khe tối nhỏ ở khoé miệng bên phải"): khe đó là phần lợi tối ở hai đầu / mép trên của mảnh răng
+  cùng lớp viền đen của nó. `flatten_teeth(..., recess=0.5)` giờ lùi mọi đỉnh ngoài vùng răng ra sau nửa độ sâu mảnh
+  răng (nằm dưới môi). Việc lùi làm các mặt ở mép nghiêng đi và shader cel tô thành mảng xám tam giác trên răng, nên
+  thêm `teeth_normals(<mảnh răng>)` trên `RBody` (một pháp tuyến chung hướng ra trước, hơi ngửa) TRƯỚC `make_lod` /
+  `export`. Thứ tự răng đầy đủ sau `reweigh`: `whiten_teeth` -> `flatten_teeth` -> `whiten_teeth` -> `face_shapes` ->
+  `teeth_normals` -> `make_lod` -> `export`. Răng lên màu cùng tông với lòng trắng mắt.

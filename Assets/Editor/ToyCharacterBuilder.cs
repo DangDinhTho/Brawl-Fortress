@@ -626,7 +626,13 @@ public static class ToyCharacterBuilder
             tex.ReadPixels(new Rect(0, 0, size, size), 0, 0); tex.Apply();
             RenderTexture.active = null;
             Directory.CreateDirectory(Path.GetDirectoryName(outPng));
-            File.WriteAllBytes(outPng, tex.EncodeToPNG());
+            // A file written a moment ago can still be mapped by a scanner (Win32 1224): a few tries.
+            byte[] png = tex.EncodeToPNG();
+            for (int attempt = 0; ; attempt++)
+            {
+                try { File.WriteAllBytes(outPng, png); break; }
+                catch (IOException) { if (attempt >= 20) throw; System.Threading.Thread.Sleep(150); }
+            }
             UnityEngine.Object.DestroyImmediate(tex);
             return log + " -> " + outPng;
         }
