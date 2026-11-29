@@ -1026,6 +1026,9 @@ def bake(cls, gun_scale=None, posture=None, only_plan=False, left_gun_tags=(), h
                     two, hold = True, h["hold"]
                 if tk.lower().startswith("selectionmenu"):
                     # the menu clip shows one of the weapons: two-handed when the left hand stays on the grip
+                    # (Raising this to 4.0 so that a clip whose hand RE-GRIPS counts as two-handed was tried on the
+                    # Heavy's selectionMenu_Anim01: the gun is then pulled about and jumps 23 units in one frame.
+                    # Such a clip stays one-handed here and gets toy_fix.attach_left_hand afterwards.)
                     mean, spread = hand_on_gun(o, a)
                     two = bool(spread < 1.5 and mean < 45); hold = round(float(g["hold_distance"](o, a)), 1) if two else 0.0
             jobs.append((o.name, a.name, tk, add, two, hold))

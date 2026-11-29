@@ -884,3 +884,89 @@ trừ `ta` = `toy_auto.py`. Tham số riêng từng nhân vật lưu ở thuộc
 - **Kiểm blend shape bằng Unity**: `ToyCharacterBuilder.PreviewMouth` / `PreviewBlink` (0–100) đặt trước khi gọi
   `Preview(...)`, nhớ trả về 0. Chụp 0 / 50 / 100% khép miệng và 100% chớp mắt, cắt cận mặt. (Tự tạo instance + camera
   riêng thì ra tư thế bind và không thấy shape — đừng làm lại.)
+
+### 16.6 Heavy (29 Nov 2026): "anim trong màn select character có một số frame tay trái bị xuyên qua súng", "anim bắn súng bị giật mạnh quá, giảm giật một chút"
+
+- **Tay trái xuyên súng ở `selectionMenu_Anim01`**: clip gốc tay trái VẪN cầm súng nhưng có nhả / nắm lại (cách chỗ cầm
+  28–30, dao động 3,05 > ngưỡng 1,5) nên `ta['bake']` coi là một tay; tay trái tự do trên cánh tay ngắn đi xuyên khẩu
+  súng to 1,9 lần. Đã thử nới ngưỡng lên 4,0 để bake hai tay: súng bị kéo và NHẢY 23 đơn vị trong một khung (gia tốc
+  tay 31 so với 4,5) → bỏ, ngưỡng trả về 1,5. Cách dùng: giữ bản bake một tay rồi
+  `tf['attach_left_hand'](cls, "selectionMenu_Anim01", "selectionMenu_Idle")`: bàn tay trái (cùng các ngón) bám cứng vào
+  súng ở đúng vị trí của clip Idle, bắp tay / cẳng tay giải IK lại; thân và súng không đổi. Heavy: tay dời tối đa 13,9,
+  có khung với không tới (hụt tối đa 7,7), gia tốc tay 6,35 (gốc 4,5; súng 3,1).
+- **Giảm giật clip bắn**: `tf['damp_additive'](cls, {"attackStand_PRIMARY": 0.5, "AttackStand_SECONDARY": 0.6})` nhân phần
+  chênh lệch so với khung đầu của clip Additive với k (từng xương, trong hệ xương cha). Heavy: góc lắc lớn nhất 9,0° →
+  4,5° (minigun), 16,7° → 10° (shotgun). Bản gốc của clip nằm trong `<rig>.clips.additive0.npz`, đổi k lúc nào cũng tính
+  từ bản gốc. Chỉ cần `BuildNew` lại, không phải xuất lưới.
+- Hai việc này chỉ đổi `.clips.bin`. **Không `BuildNew` khi Unity đang Play** (`EditorApplication.isPlaying`): chờ Tho
+  thoát Play rồi dựng và chụp `Preview` nhiều thời điểm của clip (0,05 … 0,8) có cầm súng.
+
+### 16.7 Bảy nhân vật còn lại (29 Nov 2026, chạy liên tục, CHỜ Tho duyệt): lỗi mới gặp → nguyên nhân → hàm sửa
+
+Thứ tự mỗi nhân vật: `tf['prep']` → `tf['stage_weights']` → (các bước "sau trọng số" bên dưới) → `tf['stretch_check']` +
+`tf['head_profile']` → bake lại clip đứng / menu với `stand_post(keep_stagger=0.25)` → `tf['stage_finish']` → Unity
+`BuildNew` + `Preview`. Tham số từng nhân vật nằm trong scene prop `fix_args` của `blend/ToyN<Class>.blend`.
+
+| Lỗi thấy được | Nguyên nhân thật | Sửa |
+|---|---|---|
+| Nửa mặt dưới (cằm, hàm) méo khi quay đầu (Engineer) | đường cắt cổ nằm ngang mũi: da mặt từ cằm lên z đầu không thuộc `bip_head` | `head_profile()` phải ra 1.0 từ da cằm trở lên; nếu không: `stage_weights(neck_band=(z_lo, z_hi), neck_colour=True)` |
+| Gai nhọn từ gáy xuống vai (Scout) | đỉnh vòng cổ ăn 85% `bip_collar` | `collar_weights` nay không cho collar phần nào ở |x| < 0,4 x vai phía trên khớp vai |
+| Rách / gai chỗ hai phần mesh DÍNH nhau (đầu to chạm quai túi, tay chạm sườn: Scout, Spy) | hai đỉnh cách nhau 0,2 đơn vị, một cái 100% đầu / tay, cái kia 100% thân | `soften_seams(bone=...)` (mặc định `bip_head`; Spy thêm `bip_upperArm_L/R`) |
+| Quai túi sau lưng bị xé theo tay (Scout) | đỉnh quai ở giữa lưng 100% `bip_upperArm` | `clamp_arm()` |
+| Vệt đen dọc vạt áo blouse (Medic) | KHÔNG phải quần lòi ra (đã thử `tuck_under`: sai, làm hỏng thêm): trọng số vạt áo nhảy từ đùi trái sang đùi phải, vạt tự gập, viền outline lộ ra | `smooth_skirt(iters=7, rings=1)` (gồm `sync_shell`: lớp trong theo lớp ngoài) |
+| Tấm lưng Pyro thủng lỗ đen | 1/4 số mặt của tấm cắt lưng bị lật hướng (Unity bỏ mặt sau) | trên PA: `subdivide_long(max_len=0.045)`, `fix_back_plate()`; sau trọng số `relax_plate(iters=25)`, `stage_weights(back_plate=0.07)`. `dome_plate` đã thử: làm nhăn, KHÔNG dùng |
+| Răng có vạch đen trong Unity dù Blender trắng (Scout) | (1) mặt tối giữa các răng → `whiten_dark_faces`; (2) MẶT SAU của khối răng nằm trùng tấm răng, viền outline vẽ chúng thành vạch đen | trên PA: `whiten_teeth`, `flatten_teeth` (+ `depth=1.0`), `whiten_dark_faces`, `drop_insert_back`; `teeth_normals` trước khi xuất (`stage_finish(pre=...)`) |
+| Chớp mắt bóp méo cả mặt (Medic) | mắt Medic vẽ trên TRÒNG KÍNH (quạt tam giác, vành là gọng): không bóp được | `face_shapes(blink=False)`; miệng vẽ liền mặt: `insert=None, mouth_box=(...)` |
+| Chớp mắt kéo mép mặt nạ (Spy) | hộp mắt lấy theo island nhãn cầu rộng hơn lòng trắng | `eye_box` nhập tay sát lòng trắng, `blink_reach=1.1` |
+| Cổ áo còn đỏ ở đội xanh (Engineer, Sniper) | cổ áo bám xương đầu nên bị coi là vùng đầu (giữ nguyên màu) | `team_textures(keep_above=z_da_cằm)`; Pyro gấu quần đỏ sẫm: `cloth_value=0.12` |
+
+Còn lại, chưa sửa: Pyro tấm lưng phẳng sáng hơn áo (bình khí che gần hết); Medic gót giày thò qua vạt áo sau khi chạy;
+Soldier mép cổ áo cao chạm cằm ở clip menu; Sniper một gai nhỏ ở ống quần phải (có sẵn trong mesh Meshy); các nhân vật
+dùng `collar_weights` bản cũ (Demoman, Heavy, Medic, Pyro, Engineer, Soldier) chưa chạy lại với luật vòng cổ mới.
+
+### 16.8 Pyro làm lại (29 Nov 2026, sau khi Tho chê "rất sơ sài... tại sao nó vẫn được báo là đã xong")
+
+Bản 16.7 của Pyro bị báo "xong" khi mới xem ảnh 700 px từ xa / sau lưng. Ở góc màn chọn nhân vật (đội xanh, chéo trước)
+ngực, vai, dây đeo rách nát. **Luật: mỗi lần chỉ một nhân vật; trước khi nói "xong" phải chụp Unity `Preview` 2000 px ở
+yaw 160 / 200 (góc màn chọn), 270, 0 / 20 (sau lưng), cả hai đội, có và không có súng, rồi cắt sát (`preview/new/crop.py`).**
+
+| Lỗi | Nguyên nhân thật | Sửa |
+|---|---|---|
+| Mặt nạ bị xé, mảnh đen lởm chởm quanh cổ / vai | đường cắt cổ nằm ở z 127, GIỮA mặt nạ: nửa dưới mặt nạ (z 107–127) bám spine / collar | `stage_weights(neck_band=(104,113), neck_colour=True)`; `head_profile()` phải là 1.0 trên toàn mặt nạ |
+| Dây đeo, quai vai, lựu đạn rách khỏi áo | phụ kiện NẰM TRÊN thân nhưng lấy trọng số theo bề mặt riêng của nó | `spatial_weights()`: trọng số vùng thân là hàm của VỊ TRÍ (trung bình Gauss bán kính 0,035 x cao, cùng hướng pháp tuyến); island rời (lựu đạn, khoá) lấy MỘT bộ trọng số → cứng |
+| Lưng là tấm bảng vuông nhô ra, mép rách | gốc ba lô sau `cut_back` là một ụ phẳng cao ~5 đơn vị. `relax_plate`, `dome_plate`, `flatten_stump` (đẩy / ép mặt cũ) đều làm nhăn | `recap_back()` trên PA: CẮT BỎ ụ, vá nắp mới, chia nhỏ, làm mượt; dưới nắp: lật 69 mặt ngược hướng, `flat_patch` |
+| Bình khí lơ lửng sau lưng | (1) lưng mới thấp hơn ụ cũ; (2) giữa lưng ăn 33% `bip_collar` nên lõm theo tay | `RTank` dời 10,5 về trước, trọng số = trung bình phần lưng dưới nó; `collar_weights` nay chỉ tác động từ 0,4 x vai trở ra ở MỌI độ cao |
+| Vệt đỏ ở cổ áo / vai đội xanh | cổ áo thuộc xương đầu nên bị giữ màu | `team_textures(keep_bones=(), cloth_value=0.12)` (đầu Pyro không có gì màu đỏ) |
+
+Bẫy khi xem trước trong Blender: mặt có UV dồn về một texel hiện đốm sáng (tangent hỏng, chỉ là ảo giác của Blender);
+`RTank` có Armature modifier không trỏ vào rig nên đứng yên khi tạo dáng. Chỉ tin ảnh Unity.
+Tham số: `fix_args` trong `blend/ToyNPyro.blend`, texture `ToyNPyro3`.
+
+**Pyro, vòng 2 (Tho: "vai phải nhô trông khá dị", "dây đeo có cả ở sau lưng", "bình khí to hơn chút"):**
+- Vai nhô ở màn chọn: clip gốc NHÚN vai phải 12,7 đơn vị (trong hệ ngực); trên toy đầu to, vai đụng đầu.
+  `tf['shoulder_rise'](cls, side)` liệt kê độ nhún từng clip; `tf['lower_shoulder'](cls, {"selectionMenu_Idle": 0.3,
+  "selectionMenu_Anim01": 0.3}, "R")` chỉ giữ 30% góc xoay của xương collar (bản gốc trong `.clips.bin.shoulder0`).
+  **Bản đầu SAI (Tho: "việc bạn sửa vai đã làm cho tay ... bị lỗi"):** giữ bàn tay tại chỗ rồi giải IK lại cánh tay;
+  nhưng tay gốc DUỖI THẲNG, vai thấp 10 đơn vị buộc khuỷu gập gắt, bắp tay xoắn. Tôi chỉ đo gia tốc khuỷu và nhìn vai,
+  không so dáng tay trước / sau. **Bản đúng:** cả cánh tay + bàn tay + súng TỊNH TIẾN xuống theo vai (không giải lại),
+  tay kia đi theo súng và giải IK (tay kia vốn gập); khi tay kia không với tới thì xoay cụm tay + súng vài độ quanh vai
+  đã hạ (Pyro: tối đa 13,6 độ) cho tới khi tay kia không thẳng hơn clip gốc. Sau mọi sửa clip: dựng dáng bản cũ và bản
+  mới cạnh nhau (`pose_clip(..., suffix=".shoulder0")`) ở 3 khung, 3 góc, rồi mới dựng Unity. Chỉ sửa clip Tho nêu.
+- Dây đeo sau lưng: nắp lưng mới dồn UV về một texel nên không vẽ được; `tf['paint_back'](straps, rim_uv, square)` trải
+  phẳng nắp vào một ô TRỐNG của texture (tìm bằng lưới chiếm chỗ 256), tô màu áo rồi vẽ dây (mép mềm). Ô trống của Pyro
+  chỉ 196 px.
+- Bình khí: phóng 1,22 quanh điểm áp lưng. Texture `ToyNPyro4`.
+
+**Pyro, vòng 3 (Tho: "2 quả đạn trên ngực ... bị đè lên nhau", "khi attack chân bị trượt (tâm không ở chân ...)"):**
+- Đạn đè nhau: hai island lựu đạn (1, 4) mỗi cái một bộ trọng số (một cái có 22% collar) nên trượt lên nhau khi vai động.
+  Mọi island của CÙNG một cụm phụ kiện phải chung MỘT bộ trọng số (ở đây spine_1 .55 / spine_2 .45, không collar):
+  khoảng cách hai island trong mọi dáng = lúc nghỉ (10,6 → 10,4).
+- Chân trượt khi chém: `AttackStand_Melee` là clip ADDITIVE ở layer `ArmLayer` chồng lên `MELE.Movement`. Trên toy, góc
+  xoay hông / gối của clip không còn khử được dịch chuyển pelvis (tỉ lệ chân khác): đo trong Unity hai bàn chân trượt
+  31 cm ra trước, lún 12 cm, hông đứng yên. Sửa: `tf['plant_additive'](cls, "AttackStand_Melee")`: ĐO trong Unity
+  (state gốc + state additive, từng khung, ghi `export/<rig>.melee_slide.json`) rồi dịch cả bộ xương của clip ngược lại
+  đúng bằng trung bình hai bàn chân: phần dịch rơi vào vị trí local của pelvis, tịnh tiến additive cộng thẳng. Sau sửa:
+  chân lệch tối đa ~5 cm (trên nhân vật cao 240 cm ở tỉ lệ preview), hông đi 35 cm. Vòng đo–sửa thứ hai không giảm thêm.
+  Quy đổi: Unity (x, y, z) m = clip (−x, z, −y) x 2,2 cm. Bản gốc: `.clips.bin.melee0`. Texture `ToyNPyro5`.
+- Cách kiểm trượt chân cho MỌI clip additive: lệnh Unity trong phiên này (Play state gốc + state additive ở từng khung,
+  so vị trí `bip_foot_L/R` với lúc chỉ có state gốc). Nên chạy cho clip chém / bắn của các nhân vật khác.

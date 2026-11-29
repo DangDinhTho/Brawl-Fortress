@@ -692,7 +692,7 @@ def soften_elbow(band=(-0.06, 0.34)):
     return n_ch
 
 
-def collar_weights(r0=0.22, r1=0.8, k_max=1.0):
+def collar_weights(r0=0.22, r1=0.8, k_max=1.0, back_plate=None, mid_lo=0.4, mid_w=0.35):
     """The collar bones. toy_auto weighs the torso to the spine only, the arm to the arm's bones - nothing follows
     bip_collar_L/R. But the old clips shrug: on the Heavy's menu pose the right collar carries the shoulder joint
     6 units up and 5.6 forward against the chest. The sleeve went with it, the vest's shoulder did not, and the
@@ -705,6 +705,16 @@ def collar_weights(r0=0.22, r1=0.8, k_max=1.0):
     N = {k: np.array(v.translation) for k, v in rest.items()}
     L_arm = float(np.linalg.norm(N["bip_lowerArm_L"] - N["bip_upperArm_L"]) + np.linalg.norm(N["bip_hand_L"] - N["bip_lowerArm_L"]))
     spine = ("bip_spine_1", "bip_spine_2", "bip_spine_3")
+    # back_plate = fade depth (x height): a flat plate cut across the back (Pyro, cut_back) is a fan of long triangles;
+    # with a collar's share on its rim it swings out of the back as one sheet. The collar's share fades to nothing
+    # towards the plate's plane (the rearmost torso vertices between the shoulders).
+    yp = None
+    if back_plate:
+        Hh = TA()["P"]("M")["height"]
+        zj = float(N["bip_upperArm_L"][2]); xj = abs(float(N["bip_upperArm_L"][0]))
+        tm = (np.abs(sk.co[:, 0]) < 0.8 * xj) & (sk.co[:, 2] < zj + 0.02 * Hh) & (sk.co[:, 2] > zj - 0.22 * Hh) & (sk.iid == sk.main)
+        if tm.any():
+            yp = float(sk.co[tm, 1].max()); fade = back_plate * Hh
     out = {}
     for side, sgn in (("L", 1.0), ("R", -1.0)):
         col = "bip_collar_" + side
@@ -718,8 +728,17 @@ def collar_weights(r0=0.22, r1=0.8, k_max=1.0):
             t = (float(np.linalg.norm(p - J)) - r0 * L_arm) / ((r1 - r0) * L_arm)
             t = min(max(t, 0.0), 1.0)
             # nothing across the middle: the two collars must not fight over the chest's centre
-            mid = min(max(p[0] * sgn / (0.25 * abs(J[0])), 0.0), 1.0)
-            return k_max * (1 - t * t * (3 - 2 * t)) * mid
+            # ... and nothing on the neck ring (Scout: neck vertices at 0.37 of the shoulder's x took 85% collar and
+            # were drawn out into a spike from the nape when the shoulder shrugged): none up to 0.4 of the joint's x
+            # above the joint's height, full from 0.75; lower down the old rule (0 .. 0.25).
+            # (Pyro: with the old rule below the joint - full from 0.25 of the joint's x - the middle of the back was
+            # 33% collar: it caved in towards the arms and left the air tank hanging in the air. Same rule at every
+            # height now; `mid_lo` / `mid_w` keep the old numbers available.)
+            mid = min(max((p[0] * sgn / abs(J[0]) - mid_lo) / mid_w, 0.0), 1.0)
+            bp = 1.0
+            if yp is not None:
+                u = min(max((yp - p[1]) / fade, 0.0), 1.0); bp = u * u * (3 - 2 * u)
+            return k_max * (1 - t * t * (3 - 2 * t)) * mid * bp
         n = 0
         for isl in np.unique(sk.iid):
             idx = np.where(sk.iid == isl)[0]
@@ -878,7 +897,7 @@ def stand_post(rest, keep_stagger=0.35, toe_in=0.7, lift=0.0, raise_k=1.0, axis=
     return post
 
 
-def reweigh(cls, M0, joints=None, tube=False, drop_islands=None, torso_ids=None, knee_band=0.045, neck_band=None, skip=(), neck_colour=False, mirror_arm=None, shoulder_blend=0.30, elbow_band=None, shoulder_top=1.0, collar=True):
+def reweigh(cls, M0, joints=None, tube=False, drop_islands=None, torso_ids=None, knee_band=0.045, neck_band=None, skip=(), neck_colour=False, mirror_arm=None, shoulder_blend=0.30, elbow_band=None, shoulder_top=1.0, collar=True, back_plate=None):
     """Position weights again on the same joints (M0 = the saved measure: the baked clips stay valid), then the fixes."""
     ta = TA()
     out = {"rig": ta["rig"](cls, overrides=M0, render=False, tube=tube, drop_islands=drop_islands)["weights"]["islands"]}
@@ -890,7 +909,7 @@ def reweigh(cls, M0, joints=None, tube=False, drop_islands=None, torso_ids=None,
     if mirror_arm:
         out["mirror"] = mirror_shoulder(mirror_arm)
     if collar:
-        out["collar"] = collar_weights()
+        out["collar"] = collar_weights(back_plate=back_plate)
     out["neck_sunk"] = sink_neck()
     out["chin"] = None      # clear_chin() tore the collar and did not remove the specks: not used
     bpy.ops.wm.save_mainfile()
@@ -1126,7 +1145,7 @@ def _ss(t):
     t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 
 
-def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018, eye_islands=(), blink_reach=1.6, jaw_rise=None, teeth_back=0.012):
+def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018, eye_islands=(), blink_reach=1.6, jaw_rise=None, teeth_back=0.012, mouth_box=None, blink_main=False, blink=True, blink_only=()):
     """Blink and MouthClose for ToyBody (RBody's vertex order), as {shape: {vertex: delta}} in RBody's space; kept in
     driver_namespace['shapes'] and export/ToyN<Class>Rig.shapes.json for toy_auto.export.
     Blink: the eye is PAINTED on the face: the face's vertices round it are squashed onto the eye's middle line so
@@ -1145,9 +1164,47 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
     shapes = {}
     info = {}
     # ---- Blink
-    inserts = tuple(insert) if isinstance(insert, (tuple, list)) else (insert,)
-    ins = np.isin(sk.iid, inserts)
-    mouth_top = float(Z[ins].max())
+    # insert None = a PAINTED mouth (Medic, ...): the teeth are white paint on the face itself. The whites of the face
+    # are split by height at the widest empty band: eyes above, teeth below.
+    front_face = head & (sk.iid == sk.main) & whiteish & (Y < hy)
+    # the white patches painted on the face, as connected groups of white vertices: teeth = the widest low one, eyes =
+    # the groups above it. (Splitting the whites by height alone put Medic's eyes and teeth in one box: the blink
+    # squashed the whole face.)
+    comps = []
+    seen = set()
+    for i0 in np.where(front_face)[0]:
+        if i0 in seen:
+            continue
+        st_ = [int(i0)]; seen.add(int(i0)); grp = []
+        while st_:
+            a_ = st_.pop(); grp.append(a_)
+            for b_, _d in sk.adj[a_]:
+                if front_face[b_] and b_ not in seen:
+                    seen.add(b_); st_.append(b_)
+        if len(grp) >= 3:
+            g_ = np.array(grp)
+            comps.append((g_, float(X[g_].min()), float(X[g_].max()), float(Z[g_].min()), float(Z[g_].max())))
+    painted_eyes = []
+    if insert is None:
+        ins = np.zeros(n, bool)
+        painted = np.zeros(n, bool)
+        if mouth_box is not None:
+            painted = front_face & (X > mouth_box[0]) & (X < mouth_box[1]) & (Z > mouth_box[2]) & (Z < mouth_box[3])
+        elif comps:
+            zmid = float(np.median([0.5 * (c_[3] + c_[4]) for c_ in comps]))
+            low = [c_ for c_ in comps if 0.5 * (c_[3] + c_[4]) <= zmid + 1e-6] or comps
+            mc = max(low, key=lambda c_: c_[2] - c_[1])
+            painted[mc[0]] = True
+            for c_ in comps:                                  # more white at the mouth's height: the same teeth
+                if c_ is not mc and c_[3] < mc[4] and c_[4] > mc[3]:
+                    painted[c_[0]] = True
+        mouth_top = float(Z[painted].max()) if painted.any() else float(Z[head].min())
+        painted_eyes = [(c_[1], c_[2], c_[3], c_[4]) for c_ in comps if c_[3] > mouth_top + 0.01 * Hh]
+    else:
+        inserts = tuple(insert) if isinstance(insert, (tuple, list)) else (insert,)
+        ins = np.isin(sk.iid, inserts)
+        mouth_top = float(Z[ins].max())
+        painted = None
     boxes = []
     for k in eye_islands:                       # eyes modelled as their own islands (Heavy's black ovals)
         e = sk.iid == k
@@ -1156,9 +1213,13 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
     if eye_box is not None:
         boxes += list(eye_box) if isinstance(eye_box[0], (tuple, list)) else [tuple(eye_box)]
     if not boxes:
-        m = head & whiteish & (sk.iid == sk.main) & (Z > mouth_top + 0.02 * Hh) & (Y < hy)
-        if m.sum() >= 3:
-            boxes.append((float(X[m].min()), float(X[m].max()), float(Z[m].min()), float(Z[m].max())))
+        cand = painted_eyes if insert is None else [(c_[1], c_[2], c_[3], c_[4]) for c_ in comps if c_[3] > mouth_top + 0.02 * Hh]
+        for sg in (1.0, -1.0):                    # one box per side of the nose
+            e = [c_ for c_ in cand if 0.5 * (c_[0] + c_[1]) * sg > 0]
+            if e:
+                boxes.append((min(c_[0] for c_ in e), max(c_[1] for c_ in e), min(c_[2] for c_ in e), max(c_[3] for c_ in e)))
+    if not blink:                                # eyes painted on spectacle lenses (Medic: a fan whose rim is the frame): no blink
+        boxes = []
     d = np.zeros((n, 3))
     brow = np.isin(sk.iid, tuple(brow_islands)) if brow_islands else np.zeros(n, bool)
     for x0, x1, z0, z1 in boxes:
@@ -1166,13 +1227,28 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
         rx, rz = (x1 - x0) / 2 + 0.004 * Hh, (z1 - z0) / 2 + 0.004 * Hh
         rho = np.sqrt(((X - xc) / rx) ** 2 + ((Z - zc) / rz) ** 2)
         m = head & ~brow & ~ins & (Y < hy) & (rho < blink_reach)
+        if blink_only:                           # only these islands close (Spy: eyeballs in a mask's opening; the mask's rim must not move)
+            m &= np.isin(sk.iid, tuple(blink_only))
+        if blink_main:                           # glasses / goggles before the eye stay where they are (Medic)
+            m &= sk.iid == sk.main
         d[m, 2] = ((zc - Z) * blink_squash * (1 - _ss((rho - 1.0) / (blink_reach - 1.0))))[m]
     if boxes and brow.any():
         d[brow, 2] = -0.008 * Hh
     info["eye_boxes"] = [[round(v, 1) for v in b] for b in boxes]; info["blink_verts"] = int((np.abs(d[:, 2]) > 1e-4).sum())
     shapes["Blink"] = d
     # ---- MouthClose
-    wt = ins & whiteish
+    wt = (ins & whiteish) if painted is None else painted
+    if wt.sum() < 4:
+        shapes["MouthClose"] = np.zeros((n, 3)); info["mouth"] = "no white found"
+        out = {}
+        for name, dd in shapes.items():
+            idx = np.where(np.abs(dd).max(1) > 1e-5)[0]
+            out[name] = {int(i): [round(float(v), 4) for v in dd[i]] for i in idx}
+        bpy.app.driver_namespace["shapes"] = out
+        if write:
+            ta["write_json"](os.path.join(ta["EXPORT"], "ToyN%sRig.shapes.json" % ta["P"]("cls")),
+                             {"verts": n, "shapes": {k: {str(i): v for i, v in s_.items()} for k, s_ in out.items()}})
+        return info
     xs = np.arange(np.floor(X[wt].min()), np.ceil(X[wt].max()) + 1e-6, 1.0)
     top = np.full(len(xs), np.nan); bot = np.full(len(xs), np.nan)
     for i, x in enumerate(xs):
@@ -1183,13 +1259,16 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
     kern = np.array([1, 2, 3, 2, 1.]) / 9
     sm = lambda a: np.convolve(np.pad(a, 2, mode="edge"), kern, mode="valid")
     top, bot = sm(top), sm(bot)
-    wi = float(X[ins].max() - X[ins].min())
-    xl, xr = float(X[ins].min()) + 0.12 * wi, float(X[ins].max()) - 0.12 * wi    # (the white seen at the vertices is narrower than the teeth)
+    if painted is None:
+        wi = float(X[ins].max() - X[ins].min())
+        xl, xr = float(X[ins].min()) + 0.12 * wi, float(X[ins].max()) - 0.12 * wi    # (the white seen at the vertices is narrower than the teeth)
+    else:
+        xl, xr = float(X[wt].min()), float(X[wt].max())
     T = lambda x: np.interp(x, xs, top); B = lambda x: np.interp(x, xs, bot)
     line = lambda x: T(x) - 0.12 * (T(x) - B(x))
     wd = 0.02 * Hh
     lat = lambda x: _ss((x - (xl - wd)) / (wd * 0.7)) * _ss(((xr + wd) - x) / (wd * 0.7))
-    front = Y < float(Y[ins].max()) + 0.03 * Hh
+    front = Y < (float(Y[ins].max()) if painted is None else float(Y[wt].max())) + 0.03 * Hh
     region = head & front & (X > xl - wd * 1.2) & (X < xr + wd * 1.2)
     d = np.zeros((n, 3))
     d[ins, 2] = ((line(X) - Z) * lat(X))[ins]; d[ins, 1] = (0.07 * Hh * lat(X))[ins]
@@ -1212,10 +1291,19 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
         up_j = 1 - _ss((Z - (B(X) - 0.004 * Hh)) / (0.015 * Hh))
         jaw = head & front & ~ins & (X > xl - wide) & (X < xr + wide) & (Z < B(X) + 0.012 * Hh)
         d[jaw, 2] = (jaw_rise * Hh * g * lat_j * up_j)[jaw]
+        if painted is not None:
+            # painted teeth are part of the same skin: nothing can slide over them. The band of the teeth is SQUASHED
+            # instead: full rise at the teeth's bottom edge, none at their top, so the mouth narrows without a fold.
+            band = head & front & (X > xl - wide) & (X < xr + wide) & (Z >= B(X) - 0.004 * Hh) & (Z < T(X))
+            wz = np.clip((T(X) - Z) / np.maximum(T(X) - B(X), 1e-6), 0, 1)
+            d[band, 2] = (jaw_rise * Hh * lat_j * wz)[band]
+            below_b = head & front & (X > xl - wide) & (X < xr + wide) & (Z < B(X) - 0.004 * Hh)
+            d[below_b, 2] = (jaw_rise * Hh * g * lat_j)[below_b]
         # ... and the teeth step back a little behind the lips while the jaw is up: the flattened teeth sheet lies
         # almost flush with the lower lip, and the risen lip (it curves back at the corners) let the sheet's lower
         # corners poke through - the specks were still there after the soft edges alone
-        d[ins, 1] = teeth_back * Hh
+        if painted is None:
+            d[ins, 1] = teeth_back * Hh
         below = jaw
     shapes["MouthClose"] = d * close
     info.update({"mouth_x": [round(xl, 1), round(xr, 1)], "gap_mid": round(float(T(0) - B(0)), 1), "insert": int(ins.sum()),
@@ -1257,7 +1345,7 @@ def _hsv(px):
     return h, sa, mx
 
 
-def team_textures(cls, tex_name, cloth_value=0.28, sat=0.5, hue=(0.93, 0.04), keep_bones=("bip_head",), keep_rigid=False,
+def team_textures(cls, tex_name, cloth_value=0.28, sat=0.5, hue=(0.93, 0.04), keep_bones=("bip_head",), keep_rigid=False, keep_above=None,
                   gutter=12, junk=True, min_patch=0.004):
     """<tex_name>_red.png / _blue.png from RBody's texture, decided FACE BY FACE (toy_auto.textures decided texel by
     texel from the colour alone and smeared: leather and dark skin share the reds' hue, and the texels between two
@@ -1284,6 +1372,8 @@ def team_textures(cls, tex_name, cloth_value=0.28, sat=0.5, hue=(0.93, 0.04), ke
     names = set(keep_bones)
     hw = sk.mass(list(names))
     vkeep = (hw > 0.5) | (sk.rigid & keep_rigid)
+    if keep_above is not None:                   # (Engineer: the shirt's collar hangs on the head bone; the head is kept from this height up only)
+        vkeep &= (sk.co[:, 2] > keep_above) | (sk.rigid & keep_rigid)
     # 1. owners
     own = np.full((S, S), -1, np.int32)
     for p in me.polygons:
@@ -1850,3 +1940,1331 @@ def paint_tongue(island, rho_max=0.78, bright=0.62, obj="RBody"):
     except Exception:
         pass
     return {"tongue_faces": nt, "changed": int(sel.sum()), "colour": [round(float(x), 2) for x in red]}
+
+
+# ---------------------------------------------------------------------------------------------------------- clips
+def _quat(m):
+    t = m[0, 0] + m[1, 1] + m[2, 2]
+    if t > 0:
+        r = math.sqrt(1 + t) * 2; return np.array([0.25 * r, (m[2, 1] - m[1, 2]) / r, (m[0, 2] - m[2, 0]) / r, (m[1, 0] - m[0, 1]) / r])
+    i = int(np.argmax([m[0, 0], m[1, 1], m[2, 2]])); j, k = (i + 1) % 3, (i + 2) % 3
+    r = math.sqrt(max(1 + m[i, i] - m[j, j] - m[k, k], 1e-12)) * 2
+    q = np.zeros(4); q[0] = (m[k, j] - m[j, k]) / r; q[1 + i] = 0.25 * r; q[1 + j] = (m[j, i] + m[i, j]) / r; q[1 + k] = (m[k, i] + m[i, k]) / r
+    return q
+
+
+def _qmat(q):
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def damp_additive(cls, takes):
+    """takes: {clip name: k}. An ADDITIVE clip (fire, reload, land) plays as its difference from its own first frame;
+    this scales that difference by k, bone by bone in the parent's space (rotation by slerp, offset linearly), and
+    rewrites the clip in ToyN<Class>Rig.clips.bin. On a toy the same recoil angles swing a gun twice the size on
+    arms two thirds the length: Tho, Heavy, "anim bắn súng bị giật mạnh quá, giảm giật một chút". The clip as baked is
+    kept in <rig>.clips.additive0.npz the first time, so k always applies to the original."""
+    ta = TA()
+    BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    nb = len(idx["bones"])
+    with open(BASE + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    keep = BASE + ".clips.additive0.npz"
+    orig = dict(np.load(keep)) if os.path.exists(keep) else {}
+    rig = bpy.data.objects["ToyRig"]
+    bi = {b: i for i, b in enumerate(idx["bones"])}
+    par = []
+    for b in idx["bones"]:
+        pb = rig.data.bones[b].parent
+        while pb is not None and pb.name not in bi:
+            pb = pb.parent
+        par.append(bi[pb.name] if pb is not None else -1)
+    order = sorted(range(nb), key=lambda i: len(rig.data.bones[idx["bones"][i]].parent_recursive))
+    out = {}
+    for c in idx["clips"]:
+        if c["name"] not in takes:
+            continue
+        k = float(takes[c["name"]])
+        sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+        if c["name"] not in orig:
+            orig[c["name"]] = raw[sl].copy()
+        fr = orig[c["name"]].reshape(c["frames"], nb, 3, 4).astype(float)
+        W = np.zeros((c["frames"], nb, 4, 4)); W[:, :, :3, :] = fr; W[:, :, 3, 3] = 1
+        L = np.zeros_like(W)
+        for i in range(nb):
+            L[:, i] = W[:, i] if par[i] < 0 else np.einsum("fij,fjk->fik", np.linalg.inv(W[:, par[i]]), W[:, i])
+        L2 = L.copy(); amp = 0.0
+        for i in range(nb):
+            s0 = np.linalg.norm(L[0, i, :3, :3], axis=0)
+            q0 = _quat(L[0, i, :3, :3] / s0)
+            for f in range(c["frames"]):
+                sf = np.linalg.norm(L[f, i, :3, :3], axis=0)
+                qf = _quat(L[f, i, :3, :3] / sf)
+                if q0 @ qf < 0:
+                    qf = -qf
+                d = float(np.clip(q0 @ qf, -1, 1)); th = math.acos(d)
+                amp = max(amp, math.degrees(2 * th))
+                if th < 1e-6:
+                    q = q0
+                else:
+                    q = (math.sin((1 - k) * th) * q0 + math.sin(k * th) * qf) / math.sin(th)
+                L2[f, i, :3, :3] = _qmat(q) * (s0 + (sf - s0) * k)
+                L2[f, i, :3, 3] = L[0, i, :3, 3] + (L[f, i, :3, 3] - L[0, i, :3, 3]) * k
+        W2 = np.zeros_like(W)
+        for i in order:
+            W2[:, i] = L2[:, i] if par[i] < 0 else np.einsum("fij,fjk->fik", W2[:, par[i]], L2[:, i])
+        raw[sl] = W2[:, :, :3, :].astype("<f4").ravel()
+        out[c["name"]] = {"k": k, "max_local_turn_deg_before": round(amp, 1), "frames": c["frames"]}
+    np.savez(keep, **orig)
+    tmp = BASE + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(12):
+        try:
+            os.replace(tmp, BASE + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    idx["damped"] = {**idx.get("damped", {}), **{n: float(v) for n, v in takes.items()}}
+    ta["write_json"](BASE + ".clips.json", idx)
+    return out
+
+
+def attach_left_hand(cls, take, ref_take, ref_frame=0, source_suffix=None, side="L"):
+    """Rewrites one baked clip so that the left hand RIDES THE GUN: on every frame the hand (with its fingers) sits
+    where it sits on the gun on frame ref_frame of ref_take (a clip where it holds the grip properly, e.g. the menu
+    idle), and upper arm / forearm are solved again by two-bone IK from the frame's own shoulder, elbow towards
+    where the clip had it. Nothing else of the clip changes, so it is exactly as smooth as the gun's own motion.
+    For a clip where the old hand re-grips while holding (Heavy selectionMenu_Anim01): baked one-handed the free
+    hand goes through the bigger gun; baked two-handed the gun is pulled about and jumps (23 units in one frame).
+    source_suffix: read the take from <rig>.clips.bin<suffix> (an earlier bake) instead of the current file."""
+    ta = TA()
+    BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    nb = len(idx["bones"]); bi = {b: i for i, b in enumerate(idx["bones"])}
+    with open(BASE + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+
+    def frames_of(name, arr, index):
+        c = next(x for x in index["clips"] if x["name"] == name)
+        return c, arr[c["offset"]:c["offset"] + c["frames"] * nb * 12].reshape(c["frames"], nb, 3, 4).astype(float)
+    if source_suffix:
+        with open(BASE + ".clips.json" + source_suffix) as f:
+            idx_s = json.load(f)
+        with open(BASE + ".clips.bin" + source_suffix, "rb") as f:
+            raw_s = np.frombuffer(f.read(), dtype="<f4")
+        _, fr = frames_of(take, raw_s, idx_s)
+    else:
+        _, fr = frames_of(take, raw, idx)
+    c, _cur = frames_of(take, raw, idx)
+    _, ref = frames_of(ref_take, raw, idx)
+
+    def M4(a):
+        m = np.eye(4); m[:3, :] = a; return m
+    rig = bpy.data.objects["ToyRig"]
+    ua, la, hd = "bip_upperArm_" + side, "bip_lowerArm_" + side, "bip_hand_" + side
+    kids = [n for n in _subtree(rig, hd) if n in bi and n != hd]
+    grip = np.linalg.inv(M4(ref[ref_frame, bi["weapon_bone"]])) @ M4(ref[ref_frame, bi[hd]])     # hand in the gun's frame
+    a_len = float(np.linalg.norm(ref[ref_frame, bi[la], :, 3] - ref[ref_frame, bi[ua], :, 3]))
+    b_len = float(np.linalg.norm(ref[ref_frame, bi[hd], :, 3] - ref[ref_frame, bi[la], :, 3]))
+    from_to = ta["from_to"]
+    out = fr.copy(); miss = 0.0; moved = 0.0
+    for f in range(len(fr)):
+        Wh_old = M4(fr[f, bi[hd]])
+        Wh = M4(fr[f, bi["weapon_bone"]]) @ grip
+        S_ = fr[f, bi[ua], :, 3]; E_old = fr[f, bi[la], :, 3]; H_old = fr[f, bi[hd], :, 3]
+        T_ = Wh[:3, 3]
+        pole = (E_old - S_) + (E_old - H_old)
+        k, t = _ik2(S_, T_, a_len, b_len, pole)
+        miss = max(miss, float(np.linalg.norm(t - T_))); moved = max(moved, float(np.linalg.norm(T_ - H_old)))
+        Ru = from_to(E_old - S_, k - S_) @ fr[f, bi[ua], :, :3]
+        Rl = from_to(H_old - E_old, t - k) @ fr[f, bi[la], :, :3]
+        out[f, bi[ua], :, :3] = Ru
+        out[f, bi[la], :, :3] = Rl; out[f, bi[la], :, 3] = k
+        Wh[:3, 3] = t
+        dl = Wh @ np.linalg.inv(Wh_old)
+        out[f, bi[hd]] = Wh[:3, :]
+        for n in kids:
+            out[f, bi[n]] = (dl @ M4(fr[f, bi[n]]))[:3, :]
+    acc = lambda a_, b_: round(float(np.linalg.norm(np.diff(a_[:, bi[b_], :, 3], 2, axis=0), axis=1).max()), 2)
+    raw[c["offset"]:c["offset"] + c["frames"] * nb * 12] = out.astype("<f4").ravel()
+    tmp = BASE + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(12):
+        try:
+            os.replace(tmp, BASE + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    return {"frames": len(fr), "hand_moved_max": round(moved, 1), "reach_miss_max": round(miss, 2),
+            "acc_hand_before": acc(fr, hd), "acc_hand_after": acc(out, hd), "acc_gun": acc(fr, "weapon_bone"), "acc_elbow_after": acc(out, la)}
+
+
+# ------------------------------------------------------------------------------------------- one character, staged
+def pose_clip(cls, take, frame=None, suffix=""):
+    """ToyRig posed from a baked clip (middle frame by default). Take names are matched without case."""
+    ta = TA()
+    BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    nb = len(idx["bones"])
+    c = next((x for x in idx["clips"] if x["name"].lower() == take.lower()), None)
+    if c is None:
+        return None, None
+    fr = c["frames"] // 2 if frame is None else min(frame, c["frames"] - 1)
+    with open(BASE + ".clips.bin" + suffix, "rb") as f:      # suffix: an earlier version of the clips (".shoulder0", ".night")
+        f.seek((c["offset"] + fr * nb * 12) * 4)
+        raw = np.frombuffer(f.read(nb * 12 * 4), dtype="<f4").reshape(nb, 3, 4).astype(float)
+    W = np.eye(4)
+    for o in bpy.data.objects:
+        if o.type == "ARMATURE" and o.get("clip_file") and any(a.name.startswith(o.name + "|") and a.name.split("|")[-1].lower() == take.lower() for a in bpy.data.actions):
+            W = np.array(o.matrix_world); break
+    Mw = {}
+    for i, b in enumerate(idx["bones"]):
+        m = np.eye(4); m[:3, :] = raw[i]; Mw[b] = W @ m
+    ta["pose_world"](bpy.data.objects["ToyRig"], Mw)
+    return c["frames"], Mw
+
+
+def _tile(paths, out, cols):
+    """Tiles PNG files (same size) into one, with Blender's image API (no PIL inside Blender)."""
+    ims = [bpy.data.images.load(p) for p in paths]
+    w, h = ims[0].size
+    rows = (len(ims) + cols - 1) // cols
+    sheet = np.ones((rows * h, cols * w, 4), np.float32)
+    for i, im in enumerate(ims):
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        r = rows - 1 - i // cols; c = i % cols
+        sheet[r * h:(r + 1) * h, c * w:(c + 1) * w] = a
+        bpy.data.images.remove(im)
+    o = bpy.data.images.new("tile", cols * w, rows * h); o.pixels.foreach_set(sheet.ravel())
+    o.filepath_raw = out; o.file_format = "PNG"; o.save(); bpy.data.images.remove(o)
+    for p in paths:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return out
+
+
+def prep(cls):
+    """After opening blend/ToyN<Class>.blend: backups, modules' state, the measure M0, an overview of the islands and
+    one picture (rest front / back, face)."""
+    import shutil
+    ta = TA(); ns = bpy.app.driver_namespace
+    CH = ta["CHAR"]
+    b = os.path.join(CH, "blend", "ToyN%s.blend" % cls); bk = os.path.join(CH, "blend", "ToyN%s_night.blend" % cls)
+    if not os.path.exists(bk):
+        shutil.copy2(b, bk)
+    B = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    for ext in (".clips.bin", ".clips.json", ".bake_stats.json"):
+        if not os.path.exists(B + ext + ".night"):
+            shutil.copy2(B + ext, B + ext + ".night")
+    for k in ("rest", "shapes", "cut_rims", "skin", "M0", "bake_state"):
+        ns.pop(k, None)
+    mj = B + ".M.json"
+    if os.path.exists(mj):
+        with open(mj) as f:
+            M0 = json.load(f)
+    else:
+        M0 = ta["P"]("M"); ta["write_json"](mj, M0)
+    ns["M0"] = M0
+    rest = ta["build_rest"](bpy.data.objects["ToyArm"], M0); ns["rest"] = rest
+    ta["rest_pose"]()
+    ob = bpy.data.objects["RBody"]; pa = bpy.data.objects["PA"]
+    sk = Skin(ob)
+    ipa = np.zeros(len(pa.data.vertices), np.int32); pa.data.attributes["island"].data.foreach_get("value", ipa)
+    dropped = sorted(set(np.unique(ipa).tolist()) - set(np.unique(sk.iid).tolist()))
+    ns["dropped"] = dropped
+    bm = bmesh.new(); bm.from_mesh(ob.data); lay = bm.verts.layers.int["island"]
+    op = {}
+    for e in bm.edges:
+        if len(e.link_faces) == 1:
+            op[e.verts[0][lay]] = op.get(e.verts[0][lay], 0) + 1
+    bm.free()
+    N = {k: np.array(rest[k].translation) for k in ("bip_head", "bip_neck")}
+    Hh = M0["height"]
+    head_isl = []; other = []
+    sizes = np.bincount(sk.iid)
+    for k in np.argsort(-sizes):
+        if sizes[k] == 0 or k == sk.main:
+            continue
+        m = sk.iid == k
+        cen = sk.co[m].mean(0)
+        row = (int(k), int(sizes[k]), [round(float(x), 1) for x in sk.co[m].min(0)], [round(float(x), 1) for x in sk.co[m].max(0)],
+               [round(float(x), 2) for x in np.median(sk.col[m], axis=0)], op.get(int(k), 0))
+        if cen[2] > N["bip_neck"][2] - 0.08 * Hh and cen[1] < N["bip_head"][1] + 0.02 * Hh:
+            head_isl.append(row)
+        elif op.get(int(k), 0) > 40 or sizes[k] > 400:
+            other.append(row)
+    hz = float(N["bip_head"][2])
+    t = (0, 0, Hh * 0.5)
+    p1 = ta["shot_sheet"]("_pp1", [(t, 0, 5, Hh * 1.1), (t, 180, 5, Hh * 1.1)], ["RBody"], res=360, cols=2)
+    p2 = ta["shot_sheet"]("_pp2", [((0, -10, hz + 0.03 * Hh), 0, 0, 0.3 * Hh), ((0, -10, hz - 0.02 * Hh), 0, 12, 0.16 * Hh)], ["RBody"], res=360, cols=2)
+    img = _tile([p1, p2], os.path.join(ta["SHOTS"], "%s_prep.png" % cls.lower()), 2)
+    with open(B + ".build.json") as f:
+        build = json.load(f)
+    with open(B + ".clips.json") as f:
+        names = [c["name"] for c in json.load(f)["clips"]]
+    return {"M": {k: round(M0[k], 2) for k in ("K", "height", "f", "spine", "neck_h")}, "head": [round(float(x), 1) for x in N["bip_head"]], "neck": [round(float(x), 1) for x in N["bip_neck"]],
+            "main_open": op.get(sk.main, 0), "dropped_in_rig": dropped, "front_head_islands": head_isl[:14], "big_or_open_islands": other[:8], "n_islands": int((sizes > 0).sum()),
+            "build": build, "extra_parts": ta["P"]("extra_parts"), "menu_stand": [n for n in names if n.lower().startswith(("stand_", "selectionmenu"))], "image": img}
+
+
+def stage_weights(cls, repair_kw=None, do_repair=True, clean=None, poses=("selectionmenu_idle", "stand_primary", "a_runn_primary"), **kw):
+    """repair + fix_stretched_uv (+ clean_mouth) + reweigh, and ONE picture: weight map front / back, then each pose
+    from the front and from behind."""
+    ta = TA(); ns = bpy.app.driver_namespace
+    M0 = ns["M0"]
+    ta["rest_pose"]()
+    out = {}
+    if do_repair:
+        r = repair(**(repair_kw or {})); out["repair"] = {k: r[k] for k in ("open_before", "open_after", "open_loops_left", "islands_flipped", "verts")}
+        out["uv"] = fix_stretched_uv()["fixed"]
+        if clean is not None:
+            out["mouth"] = clean_mouth(clean)
+    kw.setdefault("drop_islands", ns.get("dropped") or None)
+    r = reweigh(cls, M0, **kw)
+    out["joints"] = [(j["label"], j.get("rim"), j.get("rim_x"), j.get("contrast"), j.get("kept_old"), j.get("adopted")) for j in r["joints"]]
+    out["collar"] = r.get("collar"); out["mirror"] = r.get("mirror"); out["neck_sunk"] = r.get("neck_sunk")
+    out["torso_islands"] = [t for t in r["torso_islands"] if t[2] != "left"][:6]
+    ob = bpy.data.objects["RBody"]; rig = bpy.data.objects["ToyRig"]; me = ob.data
+    sk = Skin(ob)
+    arm = sk.mass(_subtree(rig, "bip_upperArm_L")) + sk.mass(_subtree(rig, "bip_upperArm_R"))
+    head = sk.mass(["bip_head"]); col = sk.mass(["bip_collar_L", "bip_collar_R"])
+    leg = sk.mass(_subtree(rig, "bip_hip_L")) + sk.mass(_subtree(rig, "bip_hip_R"))
+    a = me.color_attributes.get("dbg") or me.color_attributes.new("dbg", "FLOAT_COLOR", "POINT")
+    c = np.ones((sk.n, 4)); c[:, 0] = 0.15 + 0.85 * arm; c[:, 1] = 0.15 + 0.85 * np.maximum(head, leg); c[:, 2] = 0.15 + 0.85 * col
+    a.data.foreach_set("color", c.ravel()); me.color_attributes.active_color = a; me.update()
+    Hh = M0["height"]; t = (0, 0, Hh * 0.62)
+    paths = [ta["shot_sheet"]("_sw0", [(t, 0, 5, Hh * 0.95), (t, 180, 5, Hh * 0.95)], ["RBody"], res=340, cols=2, color="VERTEX")]
+    show = ["RBody"] + [v["object"] for v in (ta["P"]("extra_parts", {}) or {}).values()]
+    for i, take in enumerate(poses):
+        n, Mw = pose_clip(cls, take, 8 if "run" in take else None)
+        if n is None:
+            continue
+        p = Mw["bip_spine_2"][:3, 3]; tt = (float(p[0]), float(p[1]), float(p[2]) - 0.06 * Hh)
+        paths.append(ta["shot_sheet"]("_sw%d" % (i + 1), [(tt, 0, 6, Hh * 0.95), (tt, 180, 10, Hh * 0.95)], show, res=340, cols=2))
+    ta["rest_pose"]()
+    out["image"] = _tile(paths, os.path.join(ta["SHOTS"], "%s_weights.png" % cls.lower()), 2)
+    return out
+
+
+def stage_finish(cls, tex_name, shapes_kw=None, tex_kw=None, pre=None):
+    """face_shapes (+ a picture: rest / MouthClose / Blink), LOD, team textures, export (body elements as in the
+    night run's build.json), blue picture front / back."""
+    ta = TA(); ns = bpy.app.driver_namespace
+    ta["rest_pose"]()
+    out = {}
+    B = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(B + ".build.json") as f:
+        build = json.load(f)
+    paths = []
+    if shapes_kw is not None:
+        out["shapes"] = face_shapes(**shapes_kw)
+        hz = float(ns["rest"]["bip_head"].translation.z); Hh = ns["M0"]["height"]
+        V = [((0, -10, hz), 0, 0, 0.28 * Hh)]
+        paths.append(shape_preview("_sf0", None, V, res=340, cols=1))
+        paths.append(shape_preview("_sf1", "MouthClose", V, res=340, cols=1))
+        paths.append(shape_preview("_sf2", "Blink", V, res=340, cols=1))
+    else:
+        sj = B + ".shapes.json"
+        if os.path.exists(sj):
+            os.remove(sj)
+    if pre:
+        out["pre"] = pre()
+    out["lod"] = make_lod()["tris"]
+    tx = team_textures(cls, tex_name, **(tex_kw or {})); out["tex"] = {k: tx[k] for k in ("blue_px", "faces", "junk_px", "skin_hue")}
+    n, Mw = pose_clip(cls, "stand_primary" if cls != "Spy" else "stand_secondary")
+    Hh = ns["M0"]["height"]
+    if n is not None:
+        p = Mw["bip_spine_1"][:3, 3]; t = (float(p[0]), float(p[1]), float(p[2]))
+        show = ("RBody",)
+        paths.append(tex_preview("_sf3", [(t, 0, 5, Hh * 1.1)], tex_name + "_blue", objs=show, res=340, cols=1))
+        paths.append(tex_preview("_sf4", [(t, 180, 8, Hh * 1.1)], tex_name + "_blue", objs=show, res=340, cols=1))
+    ta["rest_pose"]()
+    e = ta["export"](cls, build.get("bodyElementParts") or None); out["export"] = e
+    bpy.ops.wm.save_mainfile()
+    if paths:
+        out["image"] = _tile(paths, os.path.join(ta["SHOTS"], "%s_finish.png" % cls.lower()), len(paths))
+    return out
+
+
+def menu_grip(cls):
+    """Which menu / stand clips were baked one-handed although the old left hand stays near the grip (spread 1.5-4,
+    mean < 45): candidates for attach_left_hand."""
+    ta = TA(); g = ta["rt"]()
+    B = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(B + ".bake_stats.json") as f:
+        st = json.load(f)
+    out = {}
+    for o in bpy.data.objects:
+        if o.type != "ARMATURE" or not o.get("clip_file"):
+            continue
+        for a in bpy.data.actions:
+            nm = a.name.split("|")[-1]
+            if a.name.startswith(o.name + "|") and nm.lower().startswith("selectionmenu") and nm not in out:
+                mean, spread = ta["hand_on_gun"](o, a)
+                out[nm] = {"mean": round(mean, 1), "spread": round(spread, 2), "two": st.get(nm, {}).get("two")}
+    return out
+
+
+def sync_shell(z=(0.12, 0.45), gap=0.02, write=True, obj="RBody"):
+    """A thin sheet (Medic's coat skirt) is two layers a few millimetres apart; weights found layer by layer differ a
+    little, and in a pose the dark inner layer comes through the outer one as black slivers. Every vertex in the
+    height band `z` (x height) that has a vertex right behind it (within `gap` x height, facing the other way) that is
+    the INNER one of the two (normal towards the body's axis) takes the outer one's weights, so both layers move as one."""
+    from mathutils import kdtree
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    co, nrm = sk.co, sk.nrm
+    band = np.where((co[:, 2] > z[0] * Hh) & (co[:, 2] < z[1] * Hh) & ~sk.rigid)[0]
+    kd = kdtree.KDTree(len(band))
+    for k, i in enumerate(band):
+        kd.insert(co[i], k)
+    kd.balance()
+    pair = {}
+    for i in band:
+        best = None
+        for _c, k, dist in kd.find_range(co[i], gap * Hh):
+            j = int(band[k])
+            if j == i or float(nrm[i] @ nrm[j]) > -0.5 or float((co[j] - co[i]) @ nrm[i]) > 0:
+                continue
+            if best is None or dist < best[1]:
+                best = (j, dist)
+        if best:
+            pair[int(i)] = best[0]
+    W0 = [dict(w) for w in sk.W]
+    diff = 0.0; n = 0
+    cx, cy = float(co[band, 0].mean()), float(co[band, 1].mean())
+    for i, j in pair.items():
+        keys = set(W0[i]) | set(W0[j])
+        dd = sum(abs(W0[i].get(k, 0) - W0[j].get(k, 0)) for k in keys) / 2
+        diff = max(diff, dd); n += dd > 0.05
+        out_i = float(nrm[i][0] * (co[i][0] - cx) + nrm[i][1] * (co[i][1] - cy))
+        if out_i < 0:                               # i is the inner layer: it follows the outer one
+            sk.W[i] = dict(W0[j])
+    if write:
+        sk.write()
+    return {"pairs": len(pair), "differed": int(n), "max_diff": round(diff, 3)}
+
+
+def tuck_under(z=(0.12, 0.47), want=0.035, depth=0.016, objs=("RBody",), smooth=2):
+    """Legs / seat under a coat skirt (Medic): in a pose the trousers come through the coat as dark slivers, because
+    the two surfaces are only a few millimetres apart. Every vertex in the height band that has another surface right
+    in front of it along its normal (closer than `want` x height) is drawn back along its normal until the gap is
+    `want`, by `depth` x height at most; the move is smoothed over the neighbours. Only positions change (vertex
+    order kept: weights and face shapes stay valid)."""
+    from mathutils.bvhtree import BVHTree
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        s = Hh if name != "PA" else float(max(v.co.z for v in me.vertices))
+        bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+        bvh = BVHTree.FromBMesh(bm)
+        mv = np.zeros(len(bm.verts))
+        for v in bm.verts:
+            if not (z[0] * s < v.co.z < z[1] * s):
+                continue
+            hit = bvh.ray_cast(v.co + v.normal * (0.002 * s), v.normal, want * s)
+            if hit[0] is None:
+                continue
+            if hit[1].dot(v.normal) > 0:              # leaving a closed shape from inside: not a cover
+                continue
+            back = bvh.ray_cast(v.co - v.normal * (0.002 * s), -v.normal, 0.025 * s)
+            if back[0] is not None:                  # a thin sheet itself (the coat's inner layer): leave it
+                continue
+            mv[v.index] = min(depth * s, want * s - hit[3])
+        for _ in range(smooth):
+            nv = mv.copy()
+            for v in bm.verts:
+                if mv[v.index] == 0:
+                    nb = [mv[e.other_vert(v).index] for e in v.link_edges]
+                    if nb and max(nb) > 0 and z[0] * s < v.co.z < z[1] * s:
+                        nv[v.index] = 0.5 * float(np.mean(nb))
+            mv = nv
+        for v in bm.verts:
+            if mv[v.index] > 0:
+                v.co -= v.normal * float(mv[v.index])
+        bm.to_mesh(me); bm.free(); me.update()
+        out[name] = {"moved": int((mv > 0).sum()), "max": round(float(mv.max()), 2)}
+    return out
+
+
+def smooth_skirt(z=(0.12, 0.45), gap=0.02, iters=20, rings=2, write=True, obj="RBody"):
+    """A coat skirt (Medic) hangs over both legs; the weights jump from the left thigh to the right one / the pelvis
+    along one line down the back, and in any pose with the legs apart the sheet FOLDS over itself there (in Unity the
+    fold is black: the outline hull shows through). The weights of the thin sheet (vertices with another layer right
+    behind them, see sync_shell, + `rings` rings) are relaxed (`iters` x mean with the neighbours) inside the height
+    band, then the inner layer takes the outer layer's weights. Returns the largest weight step along an edge before
+    and after."""
+    from mathutils import kdtree
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    co, nrm = sk.co, sk.nrm
+    inband = (co[:, 2] > z[0] * Hh) & (co[:, 2] < z[1] * Hh) & ~sk.rigid
+    band = np.where(inband)[0]
+    kd = kdtree.KDTree(len(band))
+    for k, i in enumerate(band):
+        kd.insert(co[i], k)
+    kd.balance()
+    shell = np.zeros(sk.n, bool)
+    for i in band:
+        for _c, k, dist in kd.find_range(co[i], gap * Hh):
+            j = int(band[k])
+            if j != i and float(nrm[i] @ nrm[j]) < -0.5 and float((co[j] - co[i]) @ nrm[i]) < 0:
+                shell[i] = True; shell[j] = True; break
+    for _ in range(rings):
+        add = [b for i in np.where(shell)[0] for b, _d in sk.adj[i] if inband[b]]
+        shell[add] = True
+    idx = np.where(shell)[0]
+
+    def step():
+        m = 0.0
+        for i in idx:
+            for b, _d in sk.adj[i]:
+                if shell[b]:
+                    keys = set(sk.W[i]) | set(sk.W[b])
+                    m = max(m, sum(abs(sk.W[i].get(k, 0) - sk.W[b].get(k, 0)) for k in keys) / 2)
+        return round(m, 3)
+    before = step()
+    for _ in range(iters):
+        new = {}
+        for i in idx:
+            acc = {}
+            nb = sk.adj[i]
+            for b, _d in nb:
+                for k, v in sk.W[b].items():
+                    acc[k] = acc.get(k, 0) + v / len(nb)
+            keys = set(acc) | set(sk.W[i])
+            w = {k: 0.5 * sk.W[i].get(k, 0) + 0.5 * acc.get(k, 0) for k in keys}
+            tot = sum(w.values()) or 1.0
+            new[i] = {k: v / tot for k, v in w.items() if v / tot > 1e-3}
+        for i, w in new.items():
+            sk.W[i] = w
+    after = step()
+    if write:
+        sk.write()
+    r = sync_shell(z=z, gap=gap, write=write, obj=obj) if write else None
+    return {"shell_verts": int(shell.sum()), "step_before": before, "step_after": after, "sync": r}
+
+
+def relax_plate(depth=0.03, iters=60, obj="RBody"):
+    """Pyro's back is a flat plate (cut_back): a fan of long triangles whose vertices took the weights of whatever bone
+    was nearest (spine_1), while the back round it follows spine_2/3 and the collars: in a pose the plate stays behind
+    and stands off the back as a sheet. The plate's vertices (within `depth` x height of the rearmost plane, between
+    the shoulders) take the mean weights of their neighbours, repeated until the plate hangs on its rim."""
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    N = {k: np.array(v.translation) for k, v in bpy.app.driver_namespace["rest"].items()}
+    zj = float(N["bip_upperArm_L"][2]); xj = abs(float(N["bip_upperArm_L"][0]))
+    zone = (np.abs(sk.co[:, 0]) < 0.85 * xj) & (sk.co[:, 2] < zj + 0.03 * Hh) & (sk.co[:, 2] > zj - 0.25 * Hh)
+    tm = zone & (sk.iid == sk.main)
+    yp = float(sk.co[tm, 1].max())
+    plate = zone & (sk.co[:, 1] > yp - depth * Hh) & ~sk.rigid
+    idx = np.where(plate)[0]
+    for _ in range(iters):
+        new = {}
+        for i in idx:
+            nb = sk.adj[i]
+            if not nb:
+                continue
+            acc = {}
+            for b, _d in nb:
+                for k, v in sk.W[b].items():
+                    acc[k] = acc.get(k, 0) + v / len(nb)
+            new[i] = {k: v for k, v in acc.items() if v > 1e-3}
+        for i, w in new.items():
+            sk.W[i] = w
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"plate_verts": int(len(idx)), "y_plane": round(yp, 1)}
+
+
+def stick_plate(depth=0.03, obj="RBody"):
+    """Pyro's back plate (cut_back) is NOT joined to the body: its rim is an open edge lying on the back. Whatever
+    weights it has of its own, the back bends away under it. Every connected piece of mesh that lies wholly in the
+    back plane's slab takes, vertex by vertex, the weights of the nearest vertex OUTSIDE that piece (the back under /
+    round it), so the plate moves exactly with the surface it lies on."""
+    from mathutils import kdtree
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    N = {k: np.array(v.translation) for k, v in bpy.app.driver_namespace["rest"].items()}
+    zj = float(N["bip_upperArm_L"][2]); xj = abs(float(N["bip_upperArm_L"][0]))
+    zone = (np.abs(sk.co[:, 0]) < 0.85 * xj) & (sk.co[:, 2] < zj + 0.03 * Hh) & (sk.co[:, 2] > zj - 0.25 * Hh)
+    yp = float(sk.co[zone & (sk.iid == sk.main), 1].max())
+    comp = -np.ones(sk.n, np.int32); nc = 0
+    for i0 in range(sk.n):
+        if comp[i0] >= 0:
+            continue
+        st = [i0]; comp[i0] = nc
+        while st:
+            a = st.pop()
+            for b, _d in sk.adj[a]:
+                if comp[b] < 0:
+                    comp[b] = nc; st.append(b)
+        nc += 1
+    out = []
+    for c in range(nc):
+        idx = np.where(comp == c)[0]
+        if len(idx) < 3 or len(idx) > 0.5 * sk.n:
+            continue
+        if not (zone[idx].all() and sk.co[idx, 1].min() > yp - depth * Hh):
+            continue
+        others = np.where((comp != c) & ~sk.rigid)[0]
+        kd = kdtree.KDTree(len(others))
+        for k, j in enumerate(others):
+            kd.insert(sk.co[j], k)
+        kd.balance()
+        for i in idx:
+            near = kd.find_n(sk.co[i], 3)
+            acc = {}; tot = 0.0
+            for _c, k, dist in near:
+                w = 1.0 / (dist + 1e-3); tot += w
+                for b, v in sk.W[int(others[k])].items():
+                    acc[b] = acc.get(b, 0) + v * w
+            sk.W[i] = {b: v / tot for b, v in acc.items()}
+        out.append((int(c), int(len(idx))))
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"pieces": out, "components": nc, "y_plane": round(yp, 1)}
+
+
+def subdivide_long(max_len=0.03, passes=5, obj="PA", box=None):
+    """Splits every edge longer than `max_len` x height (hole fills and Pyro's cut back plate are fans of triangles as
+    long as the whole back: with no vertex inside, such a face cannot bend with the spine and stands off the body as a
+    stiff sheet, and a fold opens along it). Run on PA BEFORE the weights (the vertex count changes). `box` =
+    (x0, x1, y0, y1, z0, z1) in the object's units limits it. UVs are interpolated; new vertices take an end's island."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    lay = bm.verts.layers.int.get("island")
+    zs = [v.co.z for v in bm.verts]; ys = [v.co.y for v in bm.verts]
+    Hh = max(max(zs) - min(zs), max(ys) - min(ys))
+    n0 = len(bm.verts); total = 0
+    for _ in range(passes):
+        bm.edges.ensure_lookup_table()
+        def inside(v):
+            return box is None or (box[0] <= v.co.x <= box[1] and box[2] <= v.co.y <= box[3] and box[4] <= v.co.z <= box[5])
+        long_e = [e for e in bm.edges if e.calc_length() > max_len * Hh and inside(e.verts[0]) and inside(e.verts[1])]
+        if not long_e:
+            break
+        old = set(bm.verts)
+        bmesh.ops.subdivide_edges(bm, edges=long_e, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        if lay is not None:
+            for v in bm.verts:
+                if v not in old:
+                    ids = [e.other_vert(v)[lay] for e in v.link_edges if e.other_vert(v) in old]
+                    if ids:
+                        v[lay] = max(set(ids), key=ids.count)
+        total += len(long_e)
+    bm.normal_update()
+    bm.to_mesh(me); bm.free(); me.update()
+    return {"edges_split": total, "verts": [n0, len(me.vertices)], "height": round(Hh, 3)}
+
+
+def fix_back_plate(objs=("PA",), slab=0.008, half_width=0.09, z=(0.40, 0.62)):
+    """Pyro's cut back plate: a quarter of its faces were wound the wrong way (dark patches in Blender, HOLES in Unity,
+    which culls back faces). Faces lying in the rearmost plane of the back (within `slab` x height of it, |x| <
+    half_width x height, height band z) whose normal points into the body are flipped."""
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        bm = bmesh.new(); bm.from_mesh(me)
+        zs = [v.co.z for v in bm.verts]; z0 = min(zs); Hh = max(zs) - z0
+        xs = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs) + max(xs))
+        cand = [f for f in bm.faces if abs(f.calc_center_median().x - xc) < half_width * Hh
+                and z[0] * Hh < f.calc_center_median().z - z0 < z[1] * Hh]
+        yp = max(f.calc_center_median().y for f in cand)
+        plate = [f for f in cand if f.calc_center_median().y > yp - slab * Hh and abs(f.normal.y) > 0.7]
+        bad = [f for f in plate if f.normal.y < 0]
+        if bad:
+            bmesh.ops.reverse_faces(bm, faces=bad)
+        bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+        out[name] = {"plate": len(plate), "flipped": len(bad)}
+    return out
+
+
+def dome_plate(depth=0.028, soft=0.45, objs=("RBody",)):
+    """Pyro's cut back is a stump: a flat plate standing `depth` x height proud of the back on upright side walls; lit
+    flat, it reads as a square board on the back. The plate is turned into a low cushion: every vertex of the stump
+    is drawn towards the stump's base plane, fully at the plate's outline, not at all in its middle (smooth over
+    `soft` x the plate's half size). Positions only."""
+    ta = TA(); Hh = ta["P"]("M")["height"]
+    N = {k: np.array(v.translation) for k, v in bpy.app.driver_namespace["rest"].items()}
+    zj = float(N["bip_upperArm_L"][2]); xj = abs(float(N["bip_upperArm_L"][0]))
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        co = np.array([v.co[:] for v in me.vertices])
+        zone = (np.abs(co[:, 0]) < 0.9 * xj) & (co[:, 2] < zj + 0.04 * Hh) & (co[:, 2] > zj - 0.26 * Hh)
+        yp = float(co[zone, 1].max()); yb = yp - depth * Hh
+        top = zone & (co[:, 1] > yp - 0.004 * Hh)
+        x0, x1 = float(co[top, 0].min()), float(co[top, 0].max()); z0, z1 = float(co[top, 2].min()), float(co[top, 2].max())
+        m = zone & (co[:, 1] > yb)
+        d = np.minimum(np.minimum(co[:, 0] - x0, x1 - co[:, 0]) / (0.5 * (x1 - x0)), np.minimum(co[:, 2] - z0, z1 - co[:, 2]) / (0.5 * (z1 - z0)))
+        t = _ss(np.clip(d, 0, None) / soft)
+        ynew = yb + (co[:, 1] - yb) * t
+        for i in np.where(m)[0]:
+            me.vertices[i].co.y = float(ynew[i])
+        me.update()
+        out[name] = {"moved": int(m.sum()), "plate": [round(x0, 1), round(x1, 1), round(z0, 1), round(z1, 1)], "yp": round(yp, 1)}
+    return out
+
+
+def islands_to_bone(ids, bone="bip_head", obj="RBody"):
+    """Whole islands rigidly on one bone (Scout's headset and microphone boom: the boom's tip lies below the head
+    bone's reach and stayed behind when the head turned, drawn out into a spike)."""
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    m = np.isin(sk.iid, tuple(ids)); before = {}
+    for i in np.where(m)[0]:
+        b = max(sk.W[i].items(), key=lambda kv: kv[1])[0]; before[b] = before.get(b, 0) + 1
+        sk.W[i] = {bone: 1.0}
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"verts": int(m.sum()), "were": before}
+
+
+def soften_seams(bone="bip_head", rings=3, iters=8, min_step=0.6, obj="RBody", skip_islands=()):
+    """Where the mesh of two parts is FUSED (Scout: the back of the big head touches the bag strap and the shoulder),
+    a vertex wholly on `bone` sits a fraction of a millimetre from one wholly on the spine / an arm: the edge between
+    them is drawn out 20-40 units in a pose - a spike or a tear. The vertices within `rings` rings of every such edge
+    (weight step > min_step, not rigid islands) are relaxed `iters` times, so the step is spread over a few rings."""
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    seed = set()
+    for i in range(sk.n):
+        if sk.rigid[i] or int(sk.iid[i]) in skip_islands:
+            continue
+        wi = sk.W[i].get(bone, 0.0)
+        for b, _d in sk.adj[i]:
+            if not sk.rigid[b] and abs(wi - sk.W[b].get(bone, 0.0)) > min_step:
+                seed.add(i); seed.add(b)
+    zone = set(seed); front = set(seed)
+    for _ in range(rings):
+        nxt = set()
+        for i in front:
+            for b, _d in sk.adj[i]:
+                if b not in zone and not sk.rigid[b] and int(sk.iid[b]) not in skip_islands:
+                    nxt.add(b)
+        zone |= nxt; front = nxt
+    idx = sorted(zone)
+    for _ in range(iters):
+        new = {}
+        for i in idx:
+            nb = sk.adj[i]; acc = {}
+            for b, _d in nb:
+                for k, v in sk.W[b].items():
+                    acc[k] = acc.get(k, 0) + v / len(nb)
+            keys = set(acc) | set(sk.W[i])
+            w = {k: 0.5 * sk.W[i].get(k, 0) + 0.5 * acc.get(k, 0) for k in keys}
+            new[i] = {k: v for k, v in w.items() if v > 1e-3}
+        for i, w in new.items():
+            sk.W[i] = w
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"seam_verts": len(seed), "relaxed": len(idx)}
+
+
+def clamp_arm(inner=0.55, width=0.3, obj="RBody"):
+    """An arm's bones may not hold anything near the body's middle. (Scout: the bag strap runs from the left shoulder
+    across the back; the shoulder cut took the strap for a part of the arm, and a strap vertex at x = 4 on the spine
+    was 100% upper arm: it flew off with the arm and tore the strap.) The arm chain's share of a vertex fades to
+    nothing between (inner + width) and inner x the shoulder joint's x; what is taken goes to spine_2 / spine_3 by
+    height."""
+    ob = bpy.data.objects[obj]; sk = Skin(ob); rig = bpy.data.objects["ToyRig"]
+    N = {k: np.array(v.translation) for k, v in bpy.app.driver_namespace["rest"].items()}
+    out = {}
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        J = N["bip_upperArm_" + side]; chain = set(_subtree(rig, "bip_upperArm_" + side))
+        n = 0
+        for i in range(sk.n):
+            w = sk.W[i]; a = sum(v for k, v in w.items() if k in chain)
+            if a < 1e-3:
+                continue
+            t = (sk.co[i][0] * sgn / abs(J[0]) - inner) / width
+            f = float(_ss(t))
+            if f > 0.999:
+                continue
+            give = a * (1 - f)
+            for k in list(w):
+                if k in chain:
+                    w[k] *= f
+            tgt = "bip_spine_3" if sk.co[i][2] > J[2] else "bip_spine_2"
+            w[tgt] = w.get(tgt, 0.0) + give; n += 1
+        out[side] = n
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = rig
+    return out
+
+
+def whiten_dark_faces(insert, objs=("PA",), white=0.6, shrink=0.06):
+    """After whiten_teeth the Scout still had black bars between the teeth in Unity: front faces of the insert whose
+    own texels are dark (painted gaps between the teeth), inside the white block. Every front face of the insert whose
+    centre texel is not white and whose centre lies inside the box of the white vertices (shrunk by `shrink` at the
+    sides, so the mouth's dark corners stay) takes the texel of the nearest white vertex. UVs only."""
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        img = bpy.data.images.get(bpy.context.scene.get("tex_node_image", "Image_0"))   # the base colour (not the last image node: that is the normal map)
+        W, H = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
+        bm = bmesh.new(); bm.from_mesh(me); lay = bm.verts.layers.int["island"]; uvl = bm.loops.layers.uv.active
+        def texel(uv):
+            return px[min(H - 1, max(0, int(uv[1] % 1.0 * H))), min(W - 1, max(0, int(uv[0] % 1.0 * W))), :3]
+        wv = []                                   # (co, uv) of white corners
+        for f in bm.faces:
+            if f.verts[0][lay] != insert:
+                continue
+            for l in f.loops:
+                c = texel(l[uvl].uv)
+                if c.min() > white and c.max() - c.min() < 0.25:
+                    wv.append((np.array(l.vert.co[:]), l[uvl].uv.copy()))
+        if not wv:
+            bm.free(); out[name] = "no white"; continue
+        P = np.array([w[0] for w in wv])
+        x0, x1 = P[:, 0].min(), P[:, 0].max(); z0, z1 = P[:, 2].min(), P[:, 2].max()
+        dx = shrink * (x1 - x0)
+        n = 0
+        for f in bm.faces:
+            if f.verts[0][lay] != insert or f.normal.y > -0.15:
+                continue
+            c = f.calc_center_median()
+            if not (x0 + dx < c.x < x1 - dx and z0 < c.z < z1):
+                continue
+            uvc = sum((l[uvl].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
+            t = texel(uvc)
+            if t.min() > white and t.max() - t.min() < 0.25:
+                continue
+            k = int(np.argmin(((P - np.array(c[:])) ** 2).sum(1)))
+            for l in f.loops:
+                l[uvl].uv = wv[k][1]
+            n += 1
+        bm.to_mesh(me); bm.free(); me.update()
+        out[name] = {"faces": n, "white_corners": len(wv)}
+    return out
+
+
+def drop_insert_back(insert, objs=("PA",), min_ny=0.3):
+    """The teeth insert is a closed lump: after flatten_teeth its BACK faces lie on (or just behind) the white sheet.
+    Nobody sees them, but the outline pass draws the back faces of the hull: theirs come out as black bars across the
+    teeth in Unity (Scout). The insert's faces that look backwards (normal.y > min_ny) are deleted."""
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        bm = bmesh.new(); bm.from_mesh(me); lay = bm.verts.layers.int["island"]
+        bm.normal_update()
+        dead = [f for f in bm.faces if f.verts[0][lay] == insert and f.normal.y > min_ny]
+        n = len(dead)
+        bmesh.ops.delete(bm, geom=dead, context="FACES")
+        loose = [v for v in bm.verts if not v.link_faces]
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bm.to_mesh(me); bm.free(); me.update()
+        out[name] = {"faces": n, "verts": len(loose)}
+    return out
+
+
+def head_profile():
+    """Front profile of the head at x = 0: [z, y, colour, head weight, island] every 2 units from 18 below the head
+    bone. The skin of the chin must be 1.0 head (Engineer: the whole lower face hung on the spine)."""
+    ob = bpy.data.objects["RBody"]; sk = Skin(ob); co, col = sk.co, sk.col; head = sk.mass(["bip_head"])
+    hz = float(bpy.app.driver_namespace["rest"]["bip_head"].translation.z); rows = []
+    for z in np.arange(hz - 18, hz + 8, 2):
+        m = (np.abs(co[:, 0]) < 3) & (co[:, 2] >= z) & (co[:, 2] < z + 2) & (co[:, 1] < 0)
+        if m.any():
+            i = np.where(m)[0][np.argmin(co[m, 1])]
+            rows.append([round(float(z), 1), round(float(co[i, 1]), 1), [round(float(v), 2) for v in col[i]], round(float(head[i]), 2), int(sk.iid[i])])
+    return rows
+
+
+def stretch_check(cls, takes=("stand_primary", "stand_melee", "a_runn_primary", "selectionmenu_idle"), top=4):
+    """Edges drawn out more than 3x (+1.5) in a pose: spikes and tears (fused parts, a strap on the arm's bones...).
+    {take: (count, [(length, rest position, weights a, weights b)])}."""
+    ta = TA(); ob = bpy.data.objects["RBody"]; sk = Skin(ob); co = sk.co
+    out = {}
+    for take in takes:
+        n, _M = pose_clip(cls, take)
+        if n is None:
+            continue
+        dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); me = ev.to_mesh()
+        P = np.array([v.co[:] for v in me.vertices]); ev.to_mesh_clear()
+        bad = []
+        for i in range(sk.n):
+            for b, _d in sk.adj[i]:
+                if b > i:
+                    l0 = np.linalg.norm(co[i] - co[b]); l1 = np.linalg.norm(P[i] - P[b])
+                    if l1 > 3 * l0 + 1.5:
+                        bad.append((round(float(l1), 1), co[i].round(1).tolist(), {k: round(w, 2) for k, w in sk.W[i].items()}, {k: round(w, 2) for k, w in sk.W[b].items()}))
+        out[take] = (len(bad), sorted(bad, key=lambda t: -t[0])[:top])
+    ta["rest_pose"]()
+    return out
+
+
+def spatial_weights(R=0.035, iters=2, keep_chains=("bip_lowerArm_L", "bip_lowerArm_R", "bip_knee_L", "bip_knee_R"),
+                    rigid_islands=True, obj="RBody", facing=-0.2):
+    """Straps, harness, pads, grenades LIE ON the body but are weighed along their own surface: a shoulder strap takes
+    the arm's bones a little further than the suit under it, and in any pose it is torn off the body into fins and
+    rags (Pyro in the select screen, 'rất sơ sài'). Here the weights of everything on the trunk become a function of
+    PLACE: each vertex takes the Gaussian mean (radius R x height) of the weights of all vertices round it that face
+    the same way (normal dot > `facing`: the inside of a hanging arm does not mix with the flank), `iters` times. Two
+    surfaces a few millimetres apart then move as one. Left alone: the head's vertices (bip_head > 0.5) and whatever
+    hangs mostly on the forearm / hand / shin / foot chains. Then every separate island that is not the head's
+    (grenades, buckles, pouch) takes ONE mix, the mean of its vertices: it stays rigid and sits on the body."""
+    from mathutils import kdtree
+    ta = TA(); Hh = ta["P"]("M")["height"]; rig = bpy.data.objects["ToyRig"]
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    far = set()
+    for c in keep_chains:
+        far |= set(_subtree(rig, c))
+    head = sk.mass(["bip_head"]) > 0.5
+    farm = sk.mass(far) > 0.5
+    reg = ~head & ~farm
+    idx = np.where(reg)[0]
+    kd = kdtree.KDTree(len(idx))
+    for k, i in enumerate(idx):
+        kd.insert(sk.co[i], k)
+    kd.balance()
+    rad = R * Hh; s2 = (0.5 * rad) ** 2
+    nb = []
+    for i in idx:
+        lst = []
+        for _c, k, d in kd.find_range(sk.co[i], rad):
+            j = int(idx[k])
+            if float(sk.nrm[i] @ sk.nrm[j]) > facing:
+                lst.append((j, float(np.exp(-d * d / (2 * s2)))))
+        nb.append(lst)
+    moved = 0.0
+    for _ in range(iters):
+        new = []
+        for i, lst in zip(idx, nb):
+            acc = {}; tot = 0.0
+            for j, g in lst:
+                tot += g
+                for b, v in sk.W[j].items():
+                    acc[b] = acc.get(b, 0.0) + g * v
+            w = {b: v / tot for b, v in acc.items() if v / tot > 2e-3} if tot > 0 else dict(sk.W[i])
+            new.append(w)
+        for i, w in zip(idx, new):
+            keys = set(w) | set(sk.W[i])
+            moved = max(moved, sum(abs(w.get(b, 0) - sk.W[i].get(b, 0)) for b in keys) / 2)
+            sk.W[i] = w
+    isl = {}
+    if rigid_islands:
+        for k in np.unique(sk.iid):
+            if k == sk.main:
+                continue
+            ii = np.where((sk.iid == k) & reg)[0]
+            if len(ii) < 3 or len(ii) < 0.9 * int((sk.iid == k).sum()):
+                continue
+            acc = {}
+            for i in ii:
+                for b, v in sk.W[i].items():
+                    acc[b] = acc.get(b, 0.0) + v / len(ii)
+            top = dict(sorted(acc.items(), key=lambda kv: -kv[1])[:4]); t = sum(top.values())
+            mix = {b: v / t for b, v in top.items()}
+            for i in np.where(sk.iid == k)[0]:
+                sk.W[i] = dict(mix)
+            isl[int(k)] = {b: round(v, 2) for b, v in mix.items()}
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = rig
+    return {"verts": int(len(idx)), "largest_change": round(moved, 2), "islands": isl}
+
+
+def flatten_stump(obj="PA", keep=0.10, margin=0.05, grow=0.012, z=(0.40, 0.64), half_width=0.11):
+    """Pyro's back after cut_back is a STUMP: a flat plate 3-4 units proud of the back on ragged side walls, with an
+    overhanging torn edge - a board on the back in every view. The true back is rebuilt from what surrounds it: a
+    quadratic surface y = f(x, z) is fitted to the back-facing vertices in a ring round the plate, and every vertex
+    inside the plate's outline that stands above that surface is brought down to it, keeping `keep` of its height
+    (so what lay on the plate still lies on it). Object's own units; run on PA before the weights."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
+    zs = [v.co.z for v in bm.verts]; zb = min(zs); Hh = max(zs) - zb
+    xs = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs) + max(xs))
+    cand = [f for f in bm.faces if abs(f.calc_center_median().x - xc) < half_width * Hh
+            and z[0] * Hh < f.calc_center_median().z - zb < z[1] * Hh and f.normal.y > 0.9]
+    yp = max(f.calc_center_median().y for f in cand)
+    plate = [f for f in cand if f.calc_center_median().y > yp - 0.006 * Hh]
+    pv = {v for f in plate for v in f.verts}
+    x0 = min(v.co.x for v in pv); x1 = max(v.co.x for v in pv); z0 = min(v.co.z for v in pv); z1 = max(v.co.z for v in pv)
+    g = grow * Hh; m = margin * Hh
+    def inside(v, e):
+        return x0 - e <= v.co.x <= x1 + e and z0 - e <= v.co.z <= z1 + e
+    ring = [v for v in bm.verts if inside(v, m) and not inside(v, g) and v.normal.y > 0.3 and v.co.y > yp - 0.12 * Hh]
+    A = np.array([[1, v.co.x, v.co.z, v.co.x ** 2, v.co.z ** 2, v.co.x * v.co.z] for v in ring])
+    b = np.array([v.co.y for v in ring])
+    coef, *_ = np.linalg.lstsq(A, b, rcond=None)
+    res = float(np.sqrt(np.mean((A @ coef - b) ** 2)))
+    n = 0; top = 0.0
+    for v in bm.verts:
+        if not inside(v, g):
+            continue
+        f = float(coef @ np.array([1, v.co.x, v.co.z, v.co.x ** 2, v.co.z ** 2, v.co.x * v.co.z]))
+        e = v.co.y - f
+        if e > 0:
+            # fade the pull out over the outer `grow` so the outline joins the back without a step
+            d = min(v.co.x - (x0 - g), (x1 + g) - v.co.x, v.co.z - (z0 - g), (z1 + g) - v.co.z) / g
+            k = keep + (1 - keep) * (1 - min(max(d, 0.0), 1.0)) ** 2
+            v.co.y = f + e * k; n += 1; top = max(top, e)
+    bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+    return {"moved": n, "plate_verts": len(pv), "ring": len(ring), "fit_rms": round(res / Hh, 4), "highest": round(top / Hh, 4),
+            "box": [round(x0 / Hh, 3), round(x1 / Hh, 3), round((z0 - zb) / Hh, 3), round((z1 - zb) / Hh, 3)]}
+
+
+def recap_back(obj="PA", cut=0.022, grow=0.015, z=(0.40, 0.66), half_width=0.13, smooth=12, max_len=0.02):
+    """Pyro's back, done properly (flatten_stump and dome_plate only crumpled the old faces): the stump left by
+    cut_back - the flat plate, its ragged overhanging edge and the top of its side walls - is CUT OFF `cut` x height
+    below the plate's plane, and the opening is closed with a new cap: filled, split to edges of `max_len` x height,
+    relaxed (rim fixed) so it spans the walls' rim as a smooth, slightly curved sheet. The cap's UVs all point at
+    the texel of one suit-coloured rim corner (a flat suit colour, as the old plate had). Run on PA before the
+    weights. Object's own units."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
+    lay = bm.verts.layers.int.get("island"); uvl = bm.loops.layers.uv.active
+    zs = [v.co.z for v in bm.verts]; zb = min(zs); Hh = max(zs) - zb
+    xs = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs) + max(xs))
+    cand = [f for f in bm.faces if abs(f.calc_center_median().x - xc) < half_width * Hh
+            and z[0] * Hh < f.calc_center_median().z - zb < z[1] * Hh and f.normal.y > 0.9]
+    yp = max(f.calc_center_median().y for f in cand)
+    pv = {v for f in cand if f.calc_center_median().y > yp - 0.006 * Hh for v in f.verts}
+    g = grow * Hh
+    x0 = min(v.co.x for v in pv) - g; x1 = max(v.co.x for v in pv) + g
+    z0 = min(v.co.z for v in pv) - g; z1 = max(v.co.z for v in pv) + g
+    ycut = yp - cut * Hh
+    main = None
+    if lay is not None:
+        ids = [v[lay] for v in pv]; main = max(set(ids), key=ids.count)
+    dead = [f for f in bm.faces if any(v.co.y > ycut and x0 <= v.co.x <= x1 and z0 <= v.co.z <= z1 and (main is None or v[lay] == main) for v in f.verts)]
+    # the texel the cap takes: a rim corner's uv (of a face that stays)
+    deadset = set(dead)
+    rim_uv = None
+    for f in dead:
+        for e in f.edges:
+            for f2 in e.link_faces:
+                if f2 not in deadset and rim_uv is None and f2.normal.y > 0.2:
+                    rim_uv = f2.loops[0][uvl].uv.copy()
+    nd = len(dead)
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    rim = [e for e in bm.edges if len(e.link_faces) == 1 and all(x0 - g <= v.co.x <= x1 + g and z0 - g <= v.co.z <= z1 + g and v.co.y > ycut - 0.05 * Hh for v in e.verts)]
+    before = set(bm.faces)
+    r = bmesh.ops.holes_fill(bm, edges=rim, sides=0)
+    cap = [f for f in bm.faces if f not in before]
+    bmesh.ops.triangulate(bm, faces=[f for f in cap if len(f.verts) > 3])
+    cap = [f for f in bm.faces if f not in before]
+    rimv = {v for e in rim for v in e.verts if v.is_valid}
+    for _ in range(6):
+        capset = set(cap)
+        long_e = [e for e in {e for f in cap for e in f.edges} if e.calc_length() > max_len * Hh and all(lf in capset for lf in e.link_faces)]
+        if not long_e:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long_e, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if f not in before and len(f.verts) > 3])
+        cap = [f for f in bm.faces if f not in before]
+    inner = [v for v in {v for f in cap for v in f.verts} if v not in rimv]
+    for _ in range(smooth):
+        bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for f in cap:
+        if f.normal.y < 0:
+            f.normal_flip()
+        for l in f.loops:
+            if rim_uv is not None:
+                l[uvl].uv = rim_uv
+    if lay is not None:
+        for v in inner:
+            v[lay] = main
+    bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+    return {"cut_faces": nd, "rim_edges": len(rim), "cap_faces": len(cap), "cap_inner_verts": len(inner), "verts": len(me.vertices)}
+
+
+def smooth_patch(box, obj="PA", iters=20, min_ny=0.2, dark=0.33):
+    """Relaxes the suit's surface inside `box` = (x0, x1, z0, z1) as fractions of the height (x from the middle, z from
+    the feet), back-facing vertices only (normal.y > min_ny), leaving dark vertices (belts, straps) alone. For the
+    lumps left at the foot of Pyro's old back stump, above the belt."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    col = vertex_colours(ob)
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); bm.verts.ensure_lookup_table()
+    zs = [v.co.z for v in bm.verts]; zb = min(zs); Hh = max(zs) - zb
+    xs = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs) + max(xs))
+    vs = [v for v in bm.verts if box[0] * Hh <= v.co.x - xc <= box[1] * Hh and box[2] * Hh <= v.co.z - zb <= box[3] * Hh
+          and v.normal.y > min_ny and col[v.index].max() > dark]
+    for _ in range(iters):
+        bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    ids = {v.index for v in vs}
+    bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+    # the corners keep Meshy's custom normals: the lumps stay in the SHADING although the surface is now smooth.
+    # The patch's corners take the smooth vertex normal of the new surface.
+    cur = [c.vector.copy() for c in me.corner_normals]
+    vn = [v.normal.copy() for v in me.vertices]
+    k = 0
+    for l in me.loops:
+        if l.vertex_index in ids:
+            cur[l.index] = vn[l.vertex_index]; k += 1
+    me.normals_split_custom_set([tuple(c) for c in cur])
+    me.update()
+    return {"verts": len(vs), "corners": k}
+
+
+def flat_patch(box, src, obj="PA", min_ny=0.2, dark=0.33):
+    """Texture, not shape: the pale blotches above Pyro's belt at the back are the old stump's baked highlights. Every
+    back-facing, not-dark face inside `box` (x0, x1, z0, z1 as fractions of the height) takes the texel of the
+    back-facing face nearest to `src` (x, z fractions) - the flat suit colour of the new back. UVs only."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    col = vertex_colours(ob)
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); uvl = bm.loops.layers.uv.active
+    zs = [v.co.z for v in bm.verts]; zb = min(zs); Hh = max(zs) - zb
+    xs = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs) + max(xs))
+    best = None
+    for f in bm.faces:
+        if f.normal.y < 0.8:
+            continue
+        c = f.calc_center_median()
+        d = (c.x - xc - src[0] * Hh) ** 2 + (c.z - zb - src[1] * Hh) ** 2 - 1e-3 * c.y
+        if best is None or d < best[0]:
+            best = (d, f)
+    uv = best[1].loops[0][uvl].uv.copy()
+    n = 0
+    for f in bm.faces:
+        if f.normal.y < min_ny:
+            continue
+        c = f.calc_center_median()
+        if not (box[0] * Hh <= c.x - xc <= box[1] * Hh and box[2] * Hh <= c.z - zb <= box[3] * Hh):
+            continue
+        if min(col[v.index].max() for v in f.verts) < dark:
+            continue
+        for l in f.loops:
+            l[uvl].uv = uv
+        n += 1
+    bm.to_mesh(me); bm.free(); me.update()
+    return {"faces": n, "uv": [round(uv.x, 4), round(uv.y, 4)]}
+
+
+def shoulder_rise(cls, side="R"):
+    """{clip: largest rise of the shoulder joint above its rest place, in the chest's (spine_3) frame, rig units}.
+    A shrug the old body carried easily lifts a toy's shoulder into its big head (Pyro's menu pose: 12.7)."""
+    ta = TA(); BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    nb = len(idx["bones"]); bi = {b: i for i, b in enumerate(idx["bones"])}
+    raw = np.fromfile(BASE + ".clips.bin", dtype="<f4")
+    rest = bpy.app.driver_namespace["rest"]
+    S0 = np.array(rest["bip_spine_3"]); U0 = np.array(rest["bip_upperArm_" + side])
+    p0 = (np.linalg.inv(S0) @ U0)[:3, 3]
+    out = {}
+    for c in idx["clips"]:
+        fr = raw[c["offset"]:c["offset"] + c["frames"] * nb * 12].reshape(c["frames"], nb, 3, 4).astype(float)
+        S = fr[:, bi["bip_spine_3"]]; U = fr[:, bi["bip_upperArm_" + side], :, 3]
+        loc = np.einsum("fji,fj->fi", S[:, :, :3], U - S[:, :, 3])          # shoulder in the chest's frame
+        sc = float(np.linalg.norm(S[0, :, 0]))                               # the clip space's scale
+        d = (S0[:3, :3] @ (loc / (sc * sc) - p0).T).T
+        out[c["name"]] = round(float(d[:, 2].max()), 1)
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
+
+
+def lower_shoulder(cls, takes, side="R", other_hand=True):
+    """takes: {clip name: k}. Keeps only k of the collar bone's turn away from its rest attitude on the chest (the
+    shrug), frame by frame, so the shoulder joint comes down. The ARM IS NOT RE-SOLVED: the first version held the
+    hand in place and solved the arm again, but the old arm hangs STRAIGHT in these clips, so a shoulder 10 units
+    lower forced a sharp elbow (twisted upper arm, 'tay bị lỗi'). Instead the whole arm, the hand and the gun in it
+    come down by the shoulder's own shift (a pure translation, 5% of the height at most), and when `other_hand` the
+    other hand goes with the gun, its arm - which is bent, so well conditioned - solved again by two-bone IK from
+    its own shoulder with the elbow towards where it was. Nothing is remembered between frames: as smooth as the
+    clip. The clip's first version is kept in <rig>.clips.bin.shoulder0 (always read from there)."""
+    import shutil
+    from mathutils import Matrix
+    ta = TA(); BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    if not os.path.exists(BASE + ".clips.bin.shoulder0"):
+        shutil.copy2(BASE + ".clips.bin", BASE + ".clips.bin.shoulder0")
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    nb = len(idx["bones"]); bi = {b: i for i, b in enumerate(idx["bones"])}
+    raw = np.fromfile(BASE + ".clips.bin", dtype="<f4").copy()
+    src = np.fromfile(BASE + ".clips.bin.shoulder0", dtype="<f4")
+    rig = bpy.data.objects["ToyRig"]; rest = bpy.app.driver_namespace["rest"]
+    o_side = "L" if side == "R" else "R"
+    col, ua = "bip_collar_" + side, "bip_upperArm_" + side
+    ua2, la2, hd2 = "bip_upperArm_" + o_side, "bip_lowerArm_" + o_side, "bip_hand_" + o_side
+    par = rig.data.bones[col].parent.name
+    L0 = np.linalg.inv(np.array(rest[par])) @ np.array(rest[col])
+    arm = [n for n in _subtree(rig, ua) if n in bi]
+    col_tree = [n for n in _subtree(rig, col) if n in bi and n != col and n not in arm]
+    gun = [n for n in (_subtree(rig, "weapon_bone") if "weapon_bone" in rig.data.bones else []) if n in bi and n not in arm]
+    hand2 = [n for n in _subtree(rig, hd2) if n in bi]
+    la2_tree = [n for n in _subtree(rig, la2) if n in bi and n != la2 and n not in hand2]
+    ua2_tree = [n for n in _subtree(rig, ua2) if n in bi and n != ua2 and n != la2 and n not in hand2 and n not in la2_tree]
+    gun = [n for n in gun if n not in hand2 and n not in la2_tree and n not in ua2_tree and n not in (ua2, la2)]
+    from_to = ta["from_to"]
+
+    def M4(a):
+        m = np.eye(4); m[:3, :] = a; return m
+    out = {}
+    for c in idx["clips"]:
+        k = next((v for n, v in takes.items() if n.lower() == c["name"].lower()), None)
+        if k is None:
+            continue
+        sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+        fr = src[sl].reshape(c["frames"], nb, 3, 4).astype(float); o = fr.copy()
+        drop = 0.0; miss = 0.0; turn = 0.0
+        for f in range(len(fr)):
+            C = M4(fr[f, bi[col]]); P = M4(fr[f, bi[par]])
+            Nn = P @ L0
+            sc = float(np.linalg.norm(C[:3, 0]))
+            qn = Matrix((Nn[:3, :3] / np.linalg.norm(Nn[:3, 0])).tolist()).to_quaternion()
+            qc = Matrix((C[:3, :3] / sc).tolist()).to_quaternion()
+            C2 = C.copy(); C2[:3, :3] = np.array(qn.slerp(qc, k).to_matrix()) * sc
+            dC = C2 @ np.linalg.inv(C)
+            S_old = fr[f, bi[ua], :, 3]
+            D = (dC @ np.append(S_old, 1.0))[:3] - S_old
+            drop = max(drop, float(np.linalg.norm(D)))
+            o[f, bi[col]] = C2[:3, :]
+            for n in col_tree:
+                o[f, bi[n]] = (dC @ M4(fr[f, bi[n]]))[:3, :]
+            TR = np.eye(4); TR[:3, 3] = D                      # the arm + gun: down with the shoulder ...
+            if other_hand and hd2 in bi:
+                # ... and, where the other arm (already nearly straight) could no longer reach its grip, turned a
+                # few degrees about the lowered shoulder towards the other shoulder, until that arm is no straighter
+                # than the clip had it. (Without this the other hand came 5 units off the gun.)
+                S2 = fr[f, bi[ua2], :, 3]; E2 = fr[f, bi[la2], :, 3]; H2 = fr[f, bi[hd2], :, 3]
+                a_len = float(np.linalg.norm(E2 - S2)); b_len = float(np.linalg.norm(H2 - E2))
+                lim = float(np.linalg.norm(H2 - S2))
+                S_new = S_old + D; G = H2 + D
+                if float(np.linalg.norm(G - S2)) > lim:
+                    ax = np.cross(G - S_new, S2 - G); ax /= max(np.linalg.norm(ax), 1e-9)
+                    lo, hi = 0.0, math.radians(25.0)
+                    for _ in range(18):
+                        mid_ = 0.5 * (lo + hi)
+                        Rq = np.array(Matrix.Rotation(mid_, 3, ax.tolist()))
+                        if float(np.linalg.norm(S_new + Rq @ (G - S_new) - S2)) > lim:
+                            lo = mid_
+                        else:
+                            hi = mid_
+                    Rq = np.array(Matrix.Rotation(hi, 3, ax.tolist()))
+                    RT = np.eye(4); RT[:3, :3] = Rq; RT[:3, 3] = S_new - Rq @ S_new
+                    TR = RT @ TR
+                    turn = max(turn, math.degrees(hi))
+            for n in arm + gun:
+                o[f, bi[n]] = (TR @ M4(fr[f, bi[n]]))[:3, :]
+            if other_hand and hd2 in bi:
+                pole = (E2 - S2) + (E2 - H2)
+                Hn = (TR @ np.append(H2, 1.0))[:3]
+                kn, t = _ik2(S2, Hn, a_len, b_len, pole)
+                miss = max(miss, float(np.linalg.norm(t - Hn)))
+                Du = np.eye(4); Du[:3, :3] = from_to(E2 - S2, kn - S2); Du[:3, 3] = S2 - Du[:3, :3] @ S2
+                Dl = np.eye(4); Dl[:3, :3] = from_to(H2 - E2, t - kn); Dl[:3, 3] = kn - Dl[:3, :3] @ E2
+                o[f, bi[ua2]] = (Du @ M4(fr[f, bi[ua2]]))[:3, :]
+                o[f, bi[la2]] = (Dl @ M4(fr[f, bi[la2]]))[:3, :]
+                for n in ua2_tree:
+                    o[f, bi[n]] = (Du @ M4(fr[f, bi[n]]))[:3, :]
+                for n in la2_tree:
+                    o[f, bi[n]] = (Dl @ M4(fr[f, bi[n]]))[:3, :]
+                for n in hand2:                           # the hand rides the gun rigidly
+                    o[f, bi[n]] = (TR @ M4(fr[f, bi[n]]))[:3, :]
+        raw[sl] = o.astype("<f4").ravel()
+        acc = lambda a_, b_: round(float(np.linalg.norm(np.diff(a_[:, bi[b_], :, 3], 2, axis=0), axis=1).max()), 2) if len(a_) > 2 else 0.0
+        out[c["name"]] = {"frames": len(fr), "shoulder_moved_max": round(drop, 1), "other_reach_miss_max": round(miss, 2), "arm_turn_max_deg": round(turn, 1),
+                          "acc_hand": (acc(fr, "bip_hand_" + side), acc(o, "bip_hand_" + side)),
+                          "acc_other_elbow": (acc(fr, la2), acc(o, la2)), "gun_bones": len(gun)}
+    tmp = BASE + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(12):
+        try:
+            os.replace(tmp, BASE + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    return out
+
+
+def paint_back(straps, rim_uv, square, obj="PA", width=0.036, margin=6, edge=0.55):
+    """Pyro's new back (recap_back + flat_patch) has every UV on one texel: nothing can be drawn on it. Its faces
+    (all corners on `rim_uv`) get a planar map (x, z) into `square` = (px_x, px_y, size), an empty square of the
+    texture; the square is filled with the suit's colour (the rim texel's) and the harness is painted on it:
+    `straps` = [((x0, z0), (x1, z1)), ...] in fractions of the height (x from the middle, z from the feet), bands of
+    `width` x height, near-black, soft-edged, with a paler line off-centre (`edge`) like the model's own straps.
+    Writes the base image (packed in the .blend)."""
+    ob = bpy.data.objects[obj]; me = ob.data
+    img = bpy.data.images[bpy.context.scene.get("tex_node_image", "Image_0")]
+    W, H = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
+    bm = bmesh.new(); bm.from_mesh(me); uvl = bm.loops.layers.uv.active
+    zs = [v.co.z for v in bm.verts]; zb = min(zs); Hh = max(zs) - zb
+    xs_ = [v.co.x for v in bm.verts]; xc = 0.5 * (min(xs_) + max(xs_))
+    cap = [f for f in bm.faces if all(abs(l[uvl].uv.x - rim_uv[0]) < 2e-4 and abs(l[uvl].uv.y - rim_uv[1]) < 2e-4 for l in f.loops)]
+    cv = {v for f in cap for v in f.verts}
+    x0 = min(v.co.x for v in cv); x1 = max(v.co.x for v in cv); z0 = min(v.co.z for v in cv); z1 = max(v.co.z for v in cv)
+    sx, sy, S = square
+    suit = px[min(H - 1, int(rim_uv[1] * H)), min(W - 1, int(rim_uv[0] * W))].copy()
+    inner = S - 2 * margin
+
+    def to_px(x, z):
+        return sx + margin + (x - x0) / (x1 - x0) * inner, sy + margin + (z - z0) / (z1 - z0) * inner
+    for f in cap:
+        for l in f.loops:
+            u, v = to_px(l.vert.co.x, l.vert.co.z)
+            l[uvl].uv = ((u + 0.5) / W, (v + 0.5) / H)
+    bm.to_mesh(me); bm.free(); me.update()
+    px[sy:sy + S, sx:sx + S] = suit
+    dark = np.array([0.06, 0.055, 0.06, 1.0], np.float32)
+    lite = dark + (np.array([0.5, 0.5, 0.5, 1.0], np.float32) - dark) * 0.22 * edge
+    yy, xx = np.mgrid[sy:sy + S, sx:sx + S].astype(np.float32)
+    for (a, b) in straps:
+        ax, ay = to_px(xc + a[0] * Hh, zb + a[1] * Hh); bx, by = to_px(xc + b[0] * Hh, zb + b[1] * Hh)
+        wpx = width * Hh * 0.5 * (inner / (x1 - x0) + inner / (z1 - z0))
+        dx, dy = bx - ax, by - ay; L2 = dx * dx + dy * dy
+        t = np.clip(((xx - ax) * dx + (yy - ay) * dy) / L2, -0.2, 1.2)
+        d = np.hypot(xx - (ax + t * dx), yy - (ay + t * dy))
+        sub = px[sy:sy + S, sx:sx + S]
+        al = np.clip(wpx / 2 - d + 0.5, 0.0, 1.0)[..., None]           # soft edge: no stair-steps at 200 px
+        sub[:] = sub * (1 - al) + dark * al
+        hl = np.clip(wpx * 0.10 - np.abs(d - wpx * 0.22) + 0.5, 0.0, 1.0)[..., None] * 0.9
+        sub[:] = sub * (1 - hl) + lite * hl
+    img.pixels.foreach_set(px.ravel()); img.update()
+    try:
+        img.pack()
+    except Exception:
+        pass
+    return {"cap_faces": len(cap), "box": [round(x0 / Hh, 3), round(x1 / Hh, 3), round((z0 - zb) / Hh, 3), round((z1 - zb) / Hh, 3)], "suit": [round(float(v), 2) for v in suit[:3]]}
+
+
+def plant_additive(cls, take, unity_cm_per_unit=2.2, gain=1.0):
+    """A melee swing is an ADDITIVE clip over the stand pose. On the toy its hip / knee turns no longer cancel the
+    pelvis' own travel (other leg proportions): measured in Unity, both feet slid 31 cm forward and 12 cm into the
+    floor while the hips stood still ('tâm ở hông'). The feet must stand and the hips carry the move: every frame
+    the whole skeleton of the clip is shifted by minus the feet's mean displacement, which lands in the pelvis'
+    local position (all other locals are untouched) - and additive translations simply add up.
+    The displacement is MEASURED in Unity (base stand state + the additive state, frame by frame) and read from
+    export/ToyN<Class>Rig.melee_slide.json: {"frames": N, "d": [[x, y, z, ...] in metres]}; Unity (x, y, z) is the
+    clip's (-x, z, -y) x unity_cm_per_unit. The clip's first version stays in <rig>.clips.bin.melee0 and is always
+    the source, with `gain` x the summed corrections (run: measure, plant, build, measure again, plant again)."""
+    import shutil
+    ta = TA(); BASE = os.path.join(ta["EXPORT"], "ToyN%sRig" % cls)
+    if not os.path.exists(BASE + ".clips.bin.melee0"):
+        shutil.copy2(BASE + ".clips.bin", BASE + ".clips.bin.melee0")
+    with open(BASE + ".clips.json") as f:
+        idx = json.load(f)
+    with open(BASE + ".melee_slide.json") as f:
+        sl = json.load(f)
+    nb = len(idx["bones"])
+    c = next(x for x in idx["clips"] if x["name"].lower() == take.lower())
+    raw = np.fromfile(BASE + ".clips.bin", dtype="<f4").copy()
+    s_ = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+    cur = raw[s_].reshape(c["frames"], nb, 3, 4).astype(float)
+    d = np.array(sl["d"], float)[:, :3]
+    assert len(d) == c["frames"], (len(d), c["frames"])
+    k = 100.0 / unity_cm_per_unit
+    corr = -gain * np.stack([-d[:, 0] * k, -d[:, 2] * k, d[:, 1] * k], axis=1)      # clip space, per frame
+    cur[:, :, :, 3] += corr[:, None, :]
+    raw[s_] = cur.astype("<f4").ravel()
+    tmp = BASE + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(12):
+        try:
+            os.replace(tmp, BASE + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    acc = lambda a_: round(float(np.linalg.norm(np.diff(a_, 2, axis=0), axis=1).max()), 2)
+    return {"frames": c["frames"], "shift_max_units": round(float(np.linalg.norm(corr, axis=1).max()), 1), "shift_acc": acc(corr)}
