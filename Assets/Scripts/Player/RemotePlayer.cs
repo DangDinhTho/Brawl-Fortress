@@ -230,7 +230,7 @@ public class RemotePlayer : MonoBehaviour
             EquipmentItem equipmentItem = item.GetComponent<EquipmentItem>();
 
             Team team = player != null ? player.team : HomeManager.instance.team;
-            equipmentItem.Init(remoteBone, team);
+            equipmentItem.Init(remoteBone, team, slot < ItemType.WEAPON); // cosmetics are fitted to a toy body, weapons are not
             equipmentItems.Add(itemId, item);
             
         }

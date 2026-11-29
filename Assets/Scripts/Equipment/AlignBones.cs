@@ -38,7 +38,9 @@ public class AlignBones : MonoBehaviour
     //    }
     //}
 
-    public void Setup(Transform copyFromRootBone)
+    /// <param name="fitToToy">a workshop cosmetic (not a weapon): on a toy character its bones are moved / scaled from the
+    /// old body's shape onto the toy body's (ToyCharacterSet.itemFit), else it sinks inside the toy's big head and limbs</param>
+    public void Setup(Transform copyFromRootBone, bool fitToToy = false)
     {
         //SetTeam(team);
 
@@ -47,6 +49,7 @@ public class AlignBones : MonoBehaviour
         // toy characters scale their bones every frame (ToyProportions): an item bone only inherits that scale,
         // copying it as well would apply it twice (and only when the item is equipped after the first frame)
         bool toy = copyFromRootBone.GetComponentInParent<ToyProportions>() != null;
+        ToyCharacterSet.BoneFit[] fit = toy && fitToToy && ToyCharacterSet.Instance != null ? ToyCharacterSet.Instance.ItemFit(copyFromRootBone.name) : null;
         foreach (Transform t in ownBones)
         {
             Transform found = FindInArray(t.gameObject.name);
@@ -60,6 +63,9 @@ public class AlignBones : MonoBehaviour
                 t.localPosition = Vector3.zero;
                 t.localRotation = Quaternion.Euler(0, 0, 0);
                 t.localScale = toy ? Vector3.one * toyScale : found.transform.localScale;
+                if (fit != null)
+                    foreach (var f in fit)
+                        if (f.bone == found.name) { t.localPosition = f.offset; t.localScale = f.scale * toyScale; break; }
             }
         }
         //gameObject.SetActive(true);

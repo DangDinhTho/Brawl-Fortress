@@ -13,9 +13,9 @@ public class EquipmentItem : MonoBehaviour
         this.alignBones = GetComponent<AlignBones>();
     }
 
-    public void Init(Transform bone, Team team)
+    public void Init(Transform bone, Team team, bool fitToToy = false)
     {
-        alignBones.Setup(bone);
+        alignBones.Setup(bone, fitToToy);
         
         MeshDynamicColor[] meshDynamicColors = GetComponentsInChildren<MeshDynamicColor>(true);
         if (meshDynamicColors != null)

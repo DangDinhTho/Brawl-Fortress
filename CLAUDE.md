@@ -205,6 +205,15 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   dependencies; 18 toy textures (red / blue per class, 2048, compressed on Android / iOS). The old TPS prefabs and their
   textures are still in Resources (fallback), so they still ship. Work notes for each character: Tools/CharArt/TOY_CHARACTER_GUIDE.md.
 - `MeshDynamicColor.cs` and `RewardData.cs` had an unguarded `using UnityEditor;`: now inside `#if UNITY_EDITOR`.
+- **Workshop cosmetics on toys** (29 Nov 2026): the items (`Resources/WorkShop/Items/<id>`, skinned to the old body's
+  shape) sank inside the toy body (big head, wider limbs): hats, boots invisible. Now each `ToyCharacterSet` entry holds
+  `skeleton` (the remoteBone name) + `itemFit` (per bone: offset + scale mapping the old body part onto the toy body part,
+  3-97 % vertex bounds in the bone's rest space, ratio clamped 0.6-5, x1.06 so the item sits just outside), computed by
+  `Tools/Characters/Update Toy Character Set` from the old body renderers still inside each toy prefab (switched off) vs
+  `ToyBody`. `AlignBones.Setup(bone, fitToToy)` applies it; `RemotePlayer.Equipt` passes `slot < ItemType.WEAPON`
+  (cosmetics only; weapons keep `toyScale`). Re-run the menu after rebuilding a toy body. Checked in editor renders
+  (Home detail mesh and match LOD): head items (helmets, hats, caps) fit well; boots fair; clothes over the body (coats,
+  kilt) mostly hidden / clash with the clothes painted on the toy; a long strap bag hangs low. Not seen in Play mode.
 
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3

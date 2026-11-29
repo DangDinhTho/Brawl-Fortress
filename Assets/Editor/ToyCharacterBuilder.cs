@@ -64,7 +64,11 @@ public static class ToyCharacterBuilder
             string path = "Assets/Art/Characters/ToyDemo/TPS_" + name + "_Toy.prefab";
             var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             log.Append(c).Append(go != null ? " ok  " : " MISSING  ");
-            if (go != null) list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go });
+            if (go == null) continue;
+            var rp = go.GetComponent<RemotePlayer>();
+            var fit = ItemFit(go, c);
+            log.Append(fit.Length).Append(" fits  ");
+            list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go, skeleton = rp != null && rp.remoteBone != null ? rp.remoteBone.name : "", itemFit = fit });
         }
         set.characters = list.ToArray();
         EditorUtility.SetDirty(set);
@@ -72,6 +76,65 @@ public static class ToyCharacterBuilder
         string msg = "ToyCharacterSet: " + list.Count + " characters | " + log;
         Debug.Log(msg);
         return msg;
+    }
+
+    /// <summary>The workshop item fit of one toy prefab (see ToyCharacterSet): per bone, the old body part (the old class
+    /// prefab's body renderers, still inside the toy prefab, switched off) mapped onto the toy body part (ToyBody), both
+    /// as their vertices skinned mostly (weight >= 0.5) to the bone, in its rest space, 3-97 % bounds per axis; the scale is
+    /// the size ratio (clamped 0.6-5) x 1.06 so the item sits just outside the toy surface. Bones with fewer than 40
+    /// vertices on either body get no fit (the item bone stays as before).</summary>
+    public static ToyCharacterSet.BoneFit[] ItemFit(GameObject toyPrefab, TF2Class c)
+    {
+        var oldPrefab = Resources.Load<GameObject>("Characters/TPS/TPS_" + c);
+        var all = toyPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        var toyBody = all.Where(r => r.name == "ToyBody").ToArray();
+        if (oldPrefab == null || toyBody.Length == 0) return new ToyCharacterSet.BoneFit[0];
+        var oldNames = new HashSet<string>(oldPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(false)
+            .Where(r => !r.name.Contains("_lod")).Select(r => r.name));
+        var oldParts = PartBounds(all.Where(r => oldNames.Contains(r.name) && !r.name.StartsWith("Toy")));
+        var toyParts = PartBounds(toyBody);
+        var fits = new List<ToyCharacterSet.BoneFit>();
+        foreach (var kv in oldParts.OrderBy(k => k.Key))
+        {
+            if (!toyParts.TryGetValue(kv.Key, out var t)) continue;
+            Bounds o = kv.Value;
+            Vector3 s = Vector3.one;
+            for (int a = 0; a < 3; a++) s[a] = 1.06f * Mathf.Clamp(o.size[a] > 1e-6f ? t.size[a] / o.size[a] : 1f, 0.6f, 5f);
+            fits.Add(new ToyCharacterSet.BoneFit { bone = kv.Key, offset = t.center - Vector3.Scale(s, o.center), scale = s });
+        }
+        return fits.ToArray();
+    }
+
+    static Dictionary<string, Bounds> PartBounds(IEnumerable<SkinnedMeshRenderer> renderers)
+    {
+        var points = new Dictionary<string, List<Vector3>>();
+        foreach (var r in renderers)
+        {
+            var mesh = r.sharedMesh;
+            if (mesh == null) continue;
+            var weights = mesh.boneWeights; var bind = mesh.bindposes; var verts = mesh.vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var w = weights[i];
+                if (w.weight0 < 0.5f || w.boneIndex0 >= r.bones.Length || r.bones[w.boneIndex0] == null) continue;
+                string bone = r.bones[w.boneIndex0].name;
+                if (!points.TryGetValue(bone, out var list)) points[bone] = list = new List<Vector3>();
+                list.Add(bind[w.boneIndex0].MultiplyPoint3x4(verts[i]));
+            }
+        }
+        var result = new Dictionary<string, Bounds>();
+        foreach (var kv in points)
+        {
+            if (kv.Value.Count < 40) continue;
+            Vector3 lo = Vector3.zero, hi = Vector3.zero;
+            for (int a = 0; a < 3; a++)
+            {
+                var sorted = kv.Value.Select(p => p[a]).OrderBy(x => x).ToList();
+                lo[a] = sorted[(int)(sorted.Count * 0.03f)]; hi[a] = sorted[(int)(sorted.Count * 0.97f)];
+            }
+            var b = new Bounds(); b.SetMinMax(lo, hi); result[kv.Key] = b;
+        }
+        return result;
     }
 
     public static string Build(string name, string sourcePrefab, string refRenderer, string outPrefab, string[] bodyElementParts)
