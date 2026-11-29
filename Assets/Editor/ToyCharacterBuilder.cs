@@ -76,7 +76,9 @@ public static class ToyCharacterBuilder
             Material red = MakeMaterial(refSmr.sharedMaterials[0], texRed, OutDir + "/" + name + "_red.mat");
             Material blue = MakeMaterial(refSmr.sharedMaterials[0], texBlue, OutDir + "/" + name + "_blue.mat");
 
-            foreach (var old in oldRenderers) old.gameObject.SetActive(false);
+            // not the Engineer's blueprints (BluePrints/*: skinned meshes of their own, shown in front of him while he picks a
+            // spot): hidden with the old body, nothing was drawn when a building was chosen
+            foreach (var old in oldRenderers) if (old.GetComponentInParent<Blueprint>(true) == null) old.gameObject.SetActive(false);
 
             var made = new Dictionary<string, GameObject>();
             var newRenderers = new List<Renderer>();
@@ -1064,7 +1066,9 @@ public static class ToyCharacterBuilder
             Texture2D texBlue = AssetDatabase.LoadAssetAtPath<Texture2D>(OutDir + "/" + textureName + "_blue.png");
             Material red = MakeMaterial(refSmr.sharedMaterials[0], texRed, OutDir + "/" + textureName + "_red.mat");
             Material blue = MakeMaterial(refSmr.sharedMaterials[0], texBlue, OutDir + "/" + textureName + "_blue.mat");
-            foreach (var old in oldRenderers) old.gameObject.SetActive(false);
+            // not the Engineer's blueprints (BluePrints/*: skinned meshes of their own, shown in front of him while he picks a
+            // spot): hidden with the old body, nothing was drawn when a building was chosen
+            foreach (var old in oldRenderers) if (old.GetComponentInParent<Blueprint>(true) == null) old.gameObject.SetActive(false);
 
             var made = new Dictionary<string, GameObject>();
             var newRenderers = new List<Renderer>();

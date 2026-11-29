@@ -2288,6 +2288,9 @@ def stage_finish(cls, tex_name, shapes_kw=None, tex_kw=None, pre=None):
     if pre:
         out["pre"] = pre()
     out["lod"] = make_lod()["tris"]
+    # decimation leaves faces whose UV corners lie in different texture islands (Scout's match mesh: a skin streak on
+    # the shirt's back, a red dot on the dog tag)
+    out["lod_uv"] = fix_stretched_uv(obj="RBodyLod")["fixed"]
     tx = team_textures(cls, tex_name, **(tex_kw or {})); out["tex"] = {k: tx[k] for k in ("blue_px", "faces", "junk_px", "skin_hue")}
     n, Mw = pose_clip(cls, "stand_primary" if cls != "Spy" else "stand_secondary")
     Hh = ns["M0"]["height"]
@@ -3388,12 +3391,16 @@ def skin_patch(bones, objs=("RBody", "PA"), image=None, hue=(0.03, 0.13), sat_mi
     return {"image": img.name, "bad": len(bad), "good": len(good), "bad_colour": bad[0][3], "skin_colour": good[0][3]}
 
 
-def orange_to_skin(bones, objs=("RBody", "PA"), image=None):
+def orange_to_skin(bones, objs=("RBody", "PA"), image=None, is_stain=None, max_faces=None, is_base=None):
     """Heavy's left thumb tip is painted in the glove badge's orange. Works on CLUSTERS, not single faces: the faces
     of the limb (any vertex on `bones` or their children) are classed by texel colour (centre + corners) as SKIN,
     ORANGE, DARK or other; connected orange faces form a cluster; a cluster bordered by more skin faces than dark
     ones is a stain on skin (the badge on the glove is bordered by black and is left alone) and all its faces take
-    the texel of the nearest skin face. Returns the clusters. UVs only, same face indices on every object."""
+    the texel of the nearest skin face. Returns the clusters. UVs only, same face indices on every object.
+    is_stain(r, g, b) -> bool replaces the orange test (Scout: Meshy painted a RED blush on the elbow and the wrist;
+    team_textures takes it for cloth and the blue team gets a blue blotch on the skin); max_faces leaves bigger
+    clusters alone (a sleeve's hem also borders skin). is_base(r, g, b) replaces the SKIN test: what the stain lies on
+    and is repainted as (Engineer: the glove's yellow, for the dark grey finger pads that read as ragged spikes)."""
     ob = bpy.data.objects["RBody"]; me = ob.data; sk = Skin(ob); rig = bpy.data.objects["ToyRig"]
     img = bpy.data.images[image] if image else None
     if img is None:
@@ -3413,10 +3420,14 @@ def orange_to_skin(bones, objs=("RBody", "PA"), image=None):
 
     def cls_of(c):
         r, g, b = float(c[0]), float(c[1]), float(c[2])
+        if is_stain is not None and is_stain(r, g, b):       # first: a stain may be dark itself (grey finger tips)
+            return "orange"
         if max(r, g, b) < 0.22:
             return "dark"
-        if r > 0.45 and b / r < 0.40 and 0.35 < g / r < 0.75:
+        if is_stain is None and r > 0.45 and b / r < 0.40 and 0.35 < g / r < 0.75:
             return "orange"
+        if is_base is not None:
+            return "skin" if is_base(r, g, b) else "other"
         if r > 0.45 and 0.40 <= b / r < 0.75 and g / r < 0.8:
             return "skin"
         return "other"
@@ -3454,7 +3465,7 @@ def orange_to_skin(bones, objs=("RBody", "PA"), image=None):
     S = np.array([cen[i] for i in skin]) if skin else None
     out = []; plan = {}
     for cl, ns_, nd_ in clusters:
-        fix = S is not None and ns_ > nd_
+        fix = S is not None and ns_ > nd_ and (max_faces is None or len(cl) <= max_faces)
         out.append({"faces": len(cl), "skin_border": ns_, "dark_border": nd_, "fixed": bool(fix), "at": [round(float(v), 1) for v in np.mean([cen[i] for i in cl], 0)]})
         if fix:
             for i in cl:
@@ -3466,3 +3477,120 @@ def orange_to_skin(bones, objs=("RBody", "PA"), image=None):
                 d[l].uv = uv
         o.data.update()
     return {"image": img.name, "clusters": out}
+
+
+def fold_report(obj="RBody", r=6.0):
+    """Where the mesh is folded back on itself: faces whose normal opposes their neighbours' and edges whose two faces
+    fold shut. In Unity (back faces culled, outline pass) each such spot is a black ragged speck (Scout: palm of the
+    left hand, behind the left ear, round the strap's buckle). Returns counts and clusters (centre, count)."""
+    ob = bpy.data.objects[obj]
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+    flip = []
+    for f in bm.faces:
+        ns_ = [g.normal for e in f.edges for g in e.link_faces if g is not f]
+        if ns_:
+            avg = sum(ns_, f.normal * 0)
+            if avg.length > 1e-6 and f.normal.dot(avg.normalized()) < -0.3:
+                flip.append(f.calc_center_median())
+    fold = [(e.verts[0].co + e.verts[1].co) / 2 for e in bm.edges if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) < -0.6]
+    wind = 0
+    for e in bm.edges:
+        if len(e.link_faces) == 2:
+            l0, l1 = e.link_loops[0], e.link_loops[1]
+            if l0.vert == l1.vert:
+                wind += 1
+    bm.free()
+
+    def clus(pts):
+        out = []
+        for p in pts:
+            p = np.array(p)
+            for c in out:
+                if np.linalg.norm(c[0] / c[1] - p) < r:
+                    c[0] += p; c[1] += 1; break
+            else:
+                out.append([p.copy(), 1])
+        return sorted([[[round(float(x), 1) for x in c[0] / c[1]], c[1]] for c in out], key=lambda t: -t[1])[:16]
+    return {"flipped": len(flip), "folds": len(fold), "winding_breaks": wind, "flip_clusters": clus(flip), "fold_clusters": clus(fold)}
+
+
+def unfold(boxes=None, rings=2, iters=14, factor=0.5, passes=3, objs=("RBody", "PA"), skip_islands=()):
+    """Irons out the folds fold_report finds, by position only (topology, UVs and weights stay, so no reweigh): the
+    vertices of every folded edge / opposed face, grown by `rings`, are relaxed (Laplacian, `iters` x `factor`) while
+    the ring around them stays put; repeated `passes` times on what is still folded. boxes: list of (x0, x1, y0, y1,
+    z0, z1) in RBody's units to limit it (None = everywhere). The first object is worked on; the others take the same
+    vertices through the affine map between them (PA is RBody / 172.475 with an offset: the same indices)."""
+    ob = bpy.data.objects[objs[0]]; me = ob.data
+    before = np.array([v.co[:] for v in me.vertices])
+    iid = np.zeros(len(me.vertices), np.int32)
+    if "island" in me.attributes:
+        me.attributes["island"].data.foreach_get("value", iid)
+    hist = []
+    for _ in range(passes):
+        bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); bm.verts.ensure_lookup_table()
+        bad = set()
+        for e in bm.edges:
+            if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) < -0.6:
+                bad.update(v.index for v in e.verts)
+        for f in bm.faces:
+            ns_ = [g.normal for e in f.edges for g in e.link_faces if g is not f]
+            if ns_:
+                avg = sum(ns_, f.normal * 0)
+                if avg.length > 1e-6 and f.normal.dot(avg.normalized()) < -0.3:
+                    bad.update(v.index for v in f.verts)
+        if boxes:
+            bad = {i for i in bad if any(b[0] <= bm.verts[i].co.x <= b[1] and b[2] <= bm.verts[i].co.y <= b[3] and b[4] <= bm.verts[i].co.z <= b[5] for b in boxes)}
+        bad = {i for i in bad if iid[i] not in skip_islands}
+        hist.append(len(bad))
+        if not bad:
+            bm.free(); break
+        sel = set(bad)
+        for _r in range(rings):
+            sel |= {o.index for i in list(sel) for e in bm.verts[i].link_edges for o in e.verts}
+        vs = [bm.verts[i] for i in sel if not bm.verts[i].is_boundary]
+        for _i in range(iters):
+            bmesh.ops.smooth_vert(bm, verts=vs, factor=factor, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+    after = np.array([v.co[:] for v in me.vertices])
+    moved = np.linalg.norm(after - before, axis=1)
+    for name in objs[1:]:
+        o2 = bpy.data.objects[name]; c2 = np.array([v.co[:] for v in o2.data.vertices])
+        if len(c2) != len(before):
+            raise RuntimeError("%s does not have %s's vertices" % (name, objs[0]))
+        A1 = np.hstack([before, np.ones((len(before), 1))]); X = np.linalg.lstsq(A1, c2, rcond=None)[0]
+        if np.abs(A1 @ X - c2).max() > 1e-3 * np.ptp(c2):
+            raise RuntimeError("%s is not an affine copy of %s" % (name, objs[0]))
+        o2.data.vertices.foreach_set("co", (np.hstack([after, np.ones((len(after), 1))]) @ X).ravel()); o2.data.update()
+    return {"bad_verts_per_pass": hist, "moved_verts": int((moved > 1e-4).sum()), "moved_max": round(float(moved.max()), 2)}
+
+
+def flip_folded(objs=("RBodyLod", "RBody"), z_min=None, centre=None, min_area=0.0):
+    """Single faces folded over on a convex shell (Engineer's hard hat on the match mesh: decimation left a face at
+    the very top pointing DOWN and two more at the back / front): Unity culls them and the hat shows black triangular
+    holes - right where the top-down camera looks. Every face above z_min whose normal opposes its neighbours' AND
+    points towards `centre` (the middle of the head) is turned round. Winding only; positions, UVs, weights stay."""
+    from mathutils import Vector
+    rest = bpy.app.driver_namespace["rest"]
+    zh = float(rest["bip_head"].translation.z)
+    z_min = zh + 12.0 if z_min is None else z_min
+    out = {}
+    for name in objs:
+        ob = bpy.data.objects[name]; me = ob.data
+        bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
+        c0 = Vector(centre) if centre else Vector((0.0, 0.0, z_min))
+        bad = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if c.z < z_min or f.calc_area() < min_area:
+                continue
+            ns_ = [g.normal for e in f.edges for g in e.link_faces if g is not f]
+            if not ns_:
+                continue
+            avg = sum(ns_, f.normal * 0)
+            if avg.length > 1e-6 and f.normal.dot(avg.normalized()) < -0.3 and f.normal.dot(c - c0) < 0:
+                bad.append(f)
+        if bad:
+            bmesh.ops.reverse_faces(bm, faces=bad)
+        out[name] = {"flipped": len(bad), "at": [[round(x, 1) for x in f.calc_center_median()] for f in bad[:8]]}
+        bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+    return out

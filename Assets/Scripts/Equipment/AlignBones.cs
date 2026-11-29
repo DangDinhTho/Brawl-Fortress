@@ -13,6 +13,8 @@ public class AlignBones : MonoBehaviour
    // public SkinnedMeshRenderer mesh;
     public bool needTurnOff;
     public List<string> ignorBones = new List<string>() { "Shotpoint", "ShotPoint" };
+    [Tooltip("Toy characters only: this item's size on top of ToyProportions.weaponScale (which fits the guns). The Engineer's tool box carried on the shoulder is 0.62: at the guns' 2.3 it was bigger than his head.")]
+    public float toyScale = 1f;
 
     Dictionary<Transform, Transform> equalBones = new Dictionary<Transform, Transform>();
     // Start is called before the first frame update
@@ -57,7 +59,7 @@ public class AlignBones : MonoBehaviour
                 t.parent = found;
                 t.localPosition = Vector3.zero;
                 t.localRotation = Quaternion.Euler(0, 0, 0);
-                t.localScale = toy ? Vector3.one : found.transform.localScale;
+                t.localScale = toy ? Vector3.one * toyScale : found.transform.localScale;
             }
         }
         //gameObject.SetActive(true);

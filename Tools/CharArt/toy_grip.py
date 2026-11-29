@@ -240,6 +240,234 @@ def hose_to_pack(cls="Medic", takes=("SelectionMenu_Idle", "SelectionMenu_Anim01
     return out
 
 
+def head_clear_data(cls, dump, clip):
+    """Writes export/<rig>.head_clear.json from a Unity dump (a JSON with "bones": {name: position m}, "head": {p, x, y,
+    z}, "headverts": [...] and "guns": {item: points in weapon_bone's frame, cm}, all sampled on frame 0 of `clip`):
+    the centimetres per clip unit (fitted on the bones), the head's ellipsoid in bip_head's frame (1st-99th percentile
+    box of the vertices that are fully the head's), and the items' sample points."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    d = json.load(open(dump))
+    H = d["head"]; Rh = np.array([H["x"], H["y"], H["z"]]).T; ph = np.array(H["p"])
+    hv = (np.array(d["headverts"]) - ph) @ Rh * 100.0
+    lo = np.percentile(hv, 1, axis=0); hi = np.percentile(hv, 99, axis=0)
+    idx = json.load(open(base + ".clips.json")); bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4")
+    c = next(x for x in idx["clips"] if x["name"].lower() == clip.lower())
+    f0 = raw[c["offset"]:c["offset"] + nb * 12].reshape(nb, 3, 4).astype(float)
+    names = [n for n in d["bones"] if n in bi]
+    U = np.array([d["bones"][n] for n in names]) * 100.0; C = np.array([f0[bi[n], :, 3] for n in names])
+    X = np.linalg.lstsq(np.hstack([C, np.ones((len(C), 1))]), U, rcond=None)[0]
+    unit = float(abs(np.linalg.det(X[:3])) ** (1.0 / 3.0))
+    err = float(np.abs(np.hstack([C, np.ones((len(C), 1))]) @ X - U).max())
+    out = {"note": "%s, measured in Unity on %s (cm). head: ellipsoid of the head's vertices in bip_head's frame; guns: sample points of each item in weapon_bone's frame (gun scale included). unit = cm per clip unit; the clip's bone frames have x mirrored against Unity's." % (cls, clip),
+           "unit": round(unit, 4), "head_centre": [round(float(x), 2) for x in (lo + hi) / 2], "head_radii": [round(float(x), 2) for x in (hi - lo) / 2], "up_axis": 1, "guns": d["guns"]}
+    json.dump(out, open(base + ".head_clear.json", "w"))
+    return {"unit": out["unit"], "fit_error_cm": round(err, 3), "head_centre": out["head_centre"], "head_radii": out["head_radii"], "guns": {k: len(v) for k, v in d["guns"].items()}}
+
+
+def clear_head(cls="Scout", takes=("selectionMenu_Idle", "selectionMenu_Anim01"), side="R", margin=2.0, max_wrist=24.0, max_shoulder=70.0,
+               smooth=6, gun_bones=("weapon_bone", "weapon_bone_1"), backup=".head0", gun=None, constant=False, power=None, hull=False, ramp=None, hand_shift=None):
+    """A gun the clip rests on the shoulder, or swings past the ear, goes THROUGH the toy's head, which is twice as
+    wide as the old one (Scout, select-character clips: on the idle the scattergun's muzzle came out through the hair
+    at the back; on Anim01 the gun is swung down from the shoulder straight through the head).
+    Per frame, the smallest turn that brings every sample point of the gun out of the head's ellipsoid (+ margin cm):
+      1. the hand, its fingers and the gun about the WRIST, away from the head, up to max_wrist degrees;
+      2. if that is not enough, the whole arm about the SHOULDER on top of it (the gun's middle swung away from the
+         head's middle), up to max_shoulder degrees.
+    Both angles are widened to the largest need within `smooth` frames on either side and blurred, so nothing
+    twitches; a clip that needs about the same wrist turn all along (the idle) gets one constant turn.
+    hand_shift = (right, up, forward) in cm, in the body's own frame (shoulder line, pelvis -> head): the hand is moved
+    there first, the arm following by two-bone IK (elbow on the clip's side), hand and item keeping their turn. For a
+    hand the clip folds right up to the ear (Engineer with the wrench: "tay phải gập gắt"): lower it in front of the
+    shoulder. With `ramp` it eases in with the wrist turn. The wrist / shoulder search then runs on the moved hand.
+    Data: export/<rig>.head_clear.json (measured in Unity). The untouched clips: <rig>.clips.bin<backup>."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    if not os.path.exists(base + ".clips.bin" + backup):
+        shutil.copyfile(base + ".clips.bin", base + ".clips.bin" + backup)
+    hc = json.load(open(base + ".head_clear.json"))
+    unit = hc["unit"]; F = np.array([-1.0, 1.0, 1.0])
+    c_h = np.array(hc["head_centre"]) * F / unit; r_h = (np.array(hc["head_radii"]) + margin) / unit
+    # the head's shape: an ellipsoid in height, and in plan a superellipse of exponent `power` (2 = round; 4 = nearly
+    # square: the Scout's head with its cap, seen from above. An all-round ellipsoid let the bat through the hair at
+    # the back corner; a box in height as well threw the arm out 50 degrees for nothing)
+    hp = float(power or 2.0); up = int(hc.get("up_axis", 1)); hz = [i for i in range(3) if i != up]
+    # hull=True: the head's convex hull instead (a third of the Scout's head vertices lie OUTSIDE the ellipsoid fitted
+    # to them: the bat cleared the ellipsoid and still went through the hair). Depth is then in clip units / 20.
+    if hull:
+        Dh = np.array(hc["hull_dirs"]) * F; Sh = (np.array(hc["hull_support"]) + margin) / unit
+    pts = np.array(hc["guns"][gun] if gun else hc["gun"]) * F / unit      # gun: which item's points (head_clear.json "guns")
+    far = pts[np.argsort(np.linalg.norm(pts, axis=1))[-max(3, len(pts) // 6):]].mean(0)
+    barrel_local = far / np.linalg.norm(far)                             # from the grip to the far end of the item
+    if barrel_local[2] > 0.7:
+        barrel_local = np.array([0.0, 0.0, 1.0])                         # a gun: its barrel axis (a bat runs along y)
+    idx = json.load(open(base + ".clips.json"))
+    bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    with open(base + ".clips.bin" + backup, "rb") as f:
+        raw0 = np.frombuffer(f.read(), dtype="<f4")
+    ua, la, hd = "bip_upperArm_" + side, "bip_lowerArm_" + side, "bip_hand_" + side
+    kids = [b for b in bones if b.endswith("_" + side) and b.split("_")[1] in ("thumb", "index", "middle", "ring", "pinky")]
+    kids += [b for b in gun_bones + ("effect_hand_" + side,) if b in bi]
+
+    def rot(axis, deg):
+        a_ = np.radians(deg); k = axis / (np.linalg.norm(axis) + 1e-12)
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        return np.eye(3) + np.sin(a_) * K + (1 - np.cos(a_)) * (K @ K)
+
+    def widen(need, cap):
+        n = len(need)
+        ang = np.array([need[max(0, f - smooth):f + smooth + 1].max() for f in range(n)])
+        k = np.exp(-0.5 * (np.arange(-2 * smooth, 2 * smooth + 1) / max(smooth / 2.0, 1.0)) ** 2); k /= k.sum()
+        return np.minimum(np.maximum(np.convolve(np.pad(ang, 2 * smooth, mode="edge"), k, mode="valid"), need), cap)
+    out = {}
+    for take in takes:
+        c = next((x for x in idx["clips"] if x["name"] == take), None)
+        if c is None:
+            continue
+        sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+        fr = raw0[sl].reshape(c["frames"], nb, 3, 4).astype(float)
+        n = len(fr); nw = np.zeros(n); nsh = np.zeros(n); aw = np.zeros((n, 3)); ash = np.zeros((n, 3)); depth0 = np.zeros(n)
+        # the hand moved first (hand_shift): per frame (upper arm turn, forearm turn, new elbow, hand's move)
+        ew = np.ones(n)
+        if ramp is not None:
+            x_ = np.clip((np.arange(n) - ramp[0]) / max(ramp[1] - ramp[0], 1), 0, 1); ew = x_ * x_ * (3 - 2 * x_)
+        moved_arm = []
+        other_ua = "bip_upperArm_" + ("L" if side == "R" else "R")
+        for f in range(n):
+            S_ = fr[f, bi[ua], :, 3]; E_ = fr[f, bi[la], :, 3]; H_ = fr[f, bi[hd], :, 3]
+            if hand_shift is None or ew[f] <= 0:
+                moved_arm.append((np.eye(3), np.eye(3), E_, np.zeros(3))); continue
+            right = S_ - fr[f, bi[other_ua], :, 3]
+            if side == "L":
+                right = -right
+            right /= np.linalg.norm(right)
+            up_ = fr[f, bi["bip_head"], :, 3] - fr[f, bi["bip_pelvis"], :, 3]
+            up_ -= right * (up_ @ right); up_ /= np.linalg.norm(up_)
+            fwd = np.cross(up_, right)
+            d_ = (right * hand_shift[0] + up_ * hand_shift[1] + fwd * hand_shift[2]) / unit * ew[f]
+            k_, t_ = ik2(S_, H_ + d_, np.linalg.norm(E_ - S_), np.linalg.norm(H_ - E_), (E_ - S_) + (E_ - H_))
+            moved_arm.append((from_to(E_ - S_, k_ - S_), from_to(H_ - E_, t_ - k_), k_, t_ - H_))
+
+        def pose(f, wdeg, sdeg):
+            """The gun's points with the arm turned sdeg about the shoulder, then the hand wdeg about the wrist."""
+            Wg = fr[f, bi[gun_bones[0]]]; wrist = fr[f, bi[hd], :, 3]; S = fr[f, bi[ua], :, 3]
+            P = pts @ Wg[:, :3].T + Wg[:, 3]
+            P = P + moved_arm[f][3]; wrist = wrist + moved_arm[f][3]
+            Rs = rot(ash[f], sdeg) if sdeg else np.eye(3)
+            wrist2 = Rs @ (wrist - S) + S
+            P = (P - S) @ Rs.T + S
+            if wdeg:
+                Rw = rot(Rs @ aw[f], wdeg); P = (P - wrist2) @ Rw.T + wrist2
+            return P
+
+        def inside(f, wdeg, sdeg):
+            P = pose(f, wdeg, sdeg); Wh = fr[f, bi["bip_head"]]
+            if hull:
+                gap = Sh[None, :] - ((P - Wh[:, 3]) @ Wh[:, :3]) @ Dh.T      # > 0 in every direction = inside
+                return max(0.0, float(gap.min(1).max())) / 20.0
+            q = ((P - Wh[:, 3]) @ Wh[:, :3] - c_h) / r_h
+            q = np.abs(q)
+            v = np.sqrt((q[:, hz[0]] ** hp + q[:, hz[1]] ** hp) ** (2.0 / hp) + q[:, up] ** 2)
+            return max(0.0, 1.0 - float(v.min()))
+        for f in range(n):
+            Wg = fr[f, bi[gun_bones[0]]]; wrist = fr[f, bi[hd], :, 3]; Wh = fr[f, bi["bip_head"]]; S = fr[f, bi[ua], :, 3]
+            head_c = Wh[:, :3] @ c_h + Wh[:, 3]
+            wrist = wrist + moved_arm[f][3]
+            barrel = Wg[:, :3] @ barrel_local
+            v = np.cross(head_c - wrist, barrel); aw[f] = v / (np.linalg.norm(v) + 1e-12)
+            gun_c = pts.mean(0) @ Wg[:, :3].T + Wg[:, 3]
+            other = fr[f, bi["bip_upperArm_" + ("L" if side == "R" else "R")], :, 3]
+            v = np.cross(S - other, Wh[:, 3] - 0.5 * (S + other))     # shoulder line x up = the body's forward axis
+            ash[f] = v / (np.linalg.norm(v) + 1e-12)
+            depth0[f] = inside(f, 0, 0)
+            if depth0[f] <= 0:
+                continue
+            for deg in np.arange(1.0, max_wrist + 0.5, 1.0):         # the wrist turn that pushes the barrel away
+                if inside(f, deg, 0) <= 0:
+                    nw[f] = deg; break
+            else:
+                nw[f] = -1.0                                          # the wrist alone cannot do it
+        if depth0.max() <= 0 and hand_shift is None and ramp is None:
+            out[take] = {"frames": n, "in_head_frames": 0}; continue
+        need_f = np.where(depth0 > 0)[0]
+        steady = bool(len(need_f) == 0 or (nw[need_f] > 0).all() and all(aw[a_] @ aw[b_] > 0.5 for a_, b_ in zip(need_f[:-1], need_f[1:]) if b_ == a_ + 1))
+        if ramp is not None:
+            # ramp = (first frame, last frame, degrees): ONE wrist turn for the whole clip, eased in between the two
+            # frames and held to the end, about one fixed axis (the "away" axis of the clip's last frame, carried in
+            # the hand's own frame). For a clip that brings the item up to the shoulder and then holds it like the
+            # idle does (Engineer, SelectionMenu_Anim01 with the wrench: frame-by-frame turns made the wrench jump,
+            # acceleration 3 -> 11). The degrees should be the idle's, so the two clips meet.
+            f0_, f1_, deg_ = ramp
+            x = np.clip((np.arange(n) - f0_) / max(f1_ - f0_, 1), 0, 1)
+            wang = deg_ * x * x * (3 - 2 * x); sang = np.zeros(n)
+            ax_h = fr[-1, bi[hd], :, :3].T @ aw[-1]
+            for f in range(n):
+                aw[f] = fr[f, bi[hd], :, :3] @ ax_h
+            # (Tried: a shoulder "bump" for the frames where the item is flipped up through the head - Engineer's
+            # wrench, 5 frames. Widened and blurred, it carried the wrench into the head on the frames around. Left out.)
+            signs = "ramp"
+        elif steady:
+            wang = widen(nw, max_wrist); sang = np.zeros(n)
+            if constant or (len(need_f) == n and np.ptp(nw) < 6.0):
+                wang[:] = nw.max()                                    # constant: for looping clips (runs)
+            signs = "wrist"
+        else:
+            # a swing through the head: the arm is lifted out to the side about the shoulder, one way for the whole clip
+            nw[:] = 0.0
+            worst = int(np.argmax(depth0))
+            sg = 1.0 if inside(worst, 0, 20.0) <= inside(worst, 0, -20.0) else -1.0
+            ash *= sg
+            for f in need_f:
+                for deg in np.arange(2.0, max_shoulder + 0.5, 2.0):
+                    if inside(f, 0, deg) <= 0:
+                        nsh[f] = deg; break
+                else:
+                    nsh[f] = max_shoulder
+            wang = np.zeros(n); sang = widen(nsh, max_shoulder)
+            if constant:
+                sang[:] = nsh.max()
+            signs = "shoulder"
+        new = fr.copy(); left = 0.0; after = depth0.copy()
+        for f in range(n):
+            Ru_, Rl_, k_, dh_ = moved_arm[f]
+            if wang[f] <= 0 and sang[f] <= 0 and not np.any(dh_):
+                continue
+            new[f, bi[ua], :, :3] = Ru_ @ fr[f, bi[ua], :, :3]        # the hand's move first
+            new[f, bi[la], :, :3] = Rl_ @ fr[f, bi[la], :, :3]; new[f, bi[la], :, 3] = k_
+            for b in [hd] + kids:
+                new[f, bi[b], :, 3] = fr[f, bi[b], :, 3] + dh_
+            S = fr[f, bi[ua], :, 3]
+            Rs = rot(ash[f], sang[f]) if sang[f] > 0 else np.eye(3)
+            for b in [ua, la, hd] + kids:
+                new[f, bi[b], :, :3] = Rs @ new[f, bi[b], :, :3]
+                new[f, bi[b], :, 3] = Rs @ (new[f, bi[b], :, 3] - S) + S
+            if wang[f] > 0:
+                Rw = rot(Rs @ aw[f], wang[f]); w2 = new[f, bi[hd], :, 3].copy()
+                for b in [hd] + kids:
+                    new[f, bi[b], :, :3] = Rw @ new[f, bi[b], :, :3]
+                    new[f, bi[b], :, 3] = Rw @ (new[f, bi[b], :, 3] - w2) + w2
+            left = max(left, inside(f, wang[f], sang[f])); after[f] = inside(f, wang[f], sang[f])
+        acc = lambda a_, b_: round(float(np.linalg.norm(np.diff(a_[:, bi[b_], :, 3], 2, axis=0), axis=1).max()), 2) if len(a_) > 2 else 0.0
+        raw[sl] = new.astype("<f4").ravel()
+        out[take] = {"frames": n, "in_head_frames": int((depth0 > 0).sum()), "deepest_before": round(float(depth0.max()), 2), "deepest_after": round(left, 3),
+                     "wrist_deg": [round(float(wang.min()), 1), round(float(wang.max()), 1)], "shoulder_deg": [round(float(sang.min()), 1), round(float(sang.max()), 1)],
+                     "signs": signs, "after_frames": [[int(f), round(float(after[f]), 2)] for f in np.where(after > 0)[0]][:40], "wrist_need": [int(round(x)) for x in nw[::6]], "depth": [round(float(x), 2) for x in depth0[::6]], "need_frames": [int(i) for i in np.where(depth0 > 0)[0][[0, -1]]] if (depth0 > 0).any() else [],
+                     "acc_gun": [acc(fr, gun_bones[0]), acc(new, gun_bones[0])], "acc_hand": [acc(fr, hd), acc(new, hd)], "acc_elbow": [acc(fr, la), acc(new, la)]}
+    tmp = base + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, base + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    else:
+        raise OSError("clips.bin is locked: " + base)
+    return out
+
+
 PRIMARY = ["stand_PRIMARY", "a_jumpstart_PRIMARY", "a_jumpfloat_PRIMARY"] + ["a_run%s_PRIMARY" % d for d in ("N", "NE", "E", "SE", "S", "SW", "W", "NW")]
 
 
@@ -399,7 +627,318 @@ def additive_follow(cls="Medic", take="AttackStand_SECONDARY_Prefire", base="sta
                    "reach_miss_max_cm": round(max(gap1) * UNIT, 2), "arm_bones_rebuilt": 3 + len(sub)}}
 
 
+def freeze_legs_additive(cls, take, source=".melee0", root="bip_pelvis", legs=("bip_hip_L", "bip_hip_R")):
+    """An additive swing whose hips TURN (Scout, layer_melee_swing: measured in Unity over stand_MELEE, the feet went
+    25 cm in opposite directions while their mean moved only 5 cm - the pelvis yaws and on the toy's legs the old hip
+    turns no longer undo it; toy_fix.plant_additive, which shifts the whole skeleton, cannot help with a turn).
+    The pelvis and both legs take the clip's FIRST frame on every frame: their additive deltas become zero, so the
+    feet stand exactly where the base clip has them. The spine and everything above keep their matrices, so the
+    pelvis' turn and travel pass into spine_0's delta and the upper body swings as before.
+    The untouched clip is read from <rig>.clips.bin<source> (made here if missing)."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    if not os.path.exists(base + ".clips.bin" + source):
+        shutil.copyfile(base + ".clips.bin", base + ".clips.bin" + source)
+    idx = json.load(open(base + ".clips.json"))
+    bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    parents = json.load(open(base + ".json"))["parents"]
+
+    def under(b, tops):
+        while b:
+            if b in tops:
+                return True
+            b = parents.get(b)
+        return False
+    froz = [b for b in bones if b == root or under(b, legs)]
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    with open(base + ".clips.bin" + source, "rb") as f:
+        raw0 = np.frombuffer(f.read(), dtype="<f4")
+    c = next(x for x in idx["clips"] if x["name"].lower() == take.lower())
+    sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+    fr = raw0[sl].reshape(c["frames"], nb, 3, 4).astype(float)
+    new = fr.copy()
+    moved = 0.0
+    for b in froz:
+        moved = max(moved, float(np.linalg.norm(fr[:, bi[b], :, 3] - fr[0, bi[b], :, 3], axis=1).max()))
+        new[:, bi[b]] = fr[0, bi[b]]
+    raw[sl] = new.astype("<f4").ravel()
+    tmp = base + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, base + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    else:
+        raise OSError("clips.bin is locked: " + base)
+    return {take: {"frames": c["frames"], "bones_frozen": len(froz), "they_moved_up_to_cm": round(moved * UNIT, 1)}}
+
+
+def scout():
+    """Everything toy_grip does for the Scout: the scattergun out of the head on the menu clips, the bat out of the
+    head on the melee clips (looping clips: one constant turn each)."""
+    base = os.path.join(EXPORT, "ToyNScoutRig")
+    idx = json.load(open(base + ".clips.json"))
+    add = set(x.lower() for x in idx.get("additive", []))
+    mel = tuple(c["name"] for c in idx["clips"] if "melee" in c["name"].lower() and c["name"].lower() not in add
+                and not c["name"].lower().startswith(("layer", "attack", "jumpland", "melee_")))
+    # Both with the head as an ellipsoid. It lies INSIDE the real head (a third of the head's vertices are outside
+    # it), so what it reports as inside really is; the convex hull (hull=True) is the other extreme and turns the arm
+    # out up to 54 degrees on the runs. NOTE when judging pictures: a bat drawn whole OVER the back of the head in a
+    # view from behind is behind the head, not through it (I took that for a penetration and chased it for an hour).
+    out = clear_head("Scout", takes=("selectionMenu_Idle", "selectionMenu_Anim01", "selectionMenu_all"), gun="Scattergun", power=2.0)
+    out.update(clear_head("Scout", takes=mel, gun="Bat", constant=True, max_wrist=40.0, power=2.0))
+    out.update(freeze_legs_additive("Scout", "layer_melee_swing"))
+    return out
+
+
+def shift_hand(cls, take, side="L", shift=(12.0, 0.0, 4.0), window=(0.14, 0.26, 0.56, 0.68), backup=".hand0", with_bones=(), pole=None):
+    """A free hand the clip brings up to the face (Sniper, SelectionMenu_Anim01: the left hand goes to the hat's brim
+    and, the toy's head being twice as wide, sinks into the cheek up to the wrist). The hand is moved by `shift` =
+    (outwards, up, forward) cm in the body's own frame, the arm following by two-bone IK, hand and fingers keeping their
+    turn; eased in and out over `window` = (start, full, full until, end) as fractions of the clip, so the rest of
+    the clip is untouched. The untouched clips: <rig>.clips.bin<backup>. Returns the hand's acceleration before / after."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    if not os.path.exists(base + ".clips.bin" + backup):
+        shutil.copyfile(base + ".clips.bin", base + ".clips.bin" + backup)
+    unit = json.load(open(base + ".head_clear.json"))["unit"]
+    idx = json.load(open(base + ".clips.json")); bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    with open(base + ".clips.bin" + backup, "rb") as f:
+        raw0 = np.frombuffer(f.read(), dtype="<f4")
+    c = next(x for x in idx["clips"] if x["name"] == take)
+    sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+    fr = raw0[sl].reshape(c["frames"], nb, 3, 4).astype(float); new = fr.copy(); n = len(fr)
+    ua, la, hd = "bip_upperArm_" + side, "bip_lowerArm_" + side, "bip_hand_" + side
+    other = "bip_upperArm_" + ("L" if side == "R" else "R")
+    kids = [b for b in bones if b.endswith("_" + side) and b.split("_")[1] in ("thumb", "index", "middle", "ring", "pinky")]
+    kids += [b for b in ("effect_hand_" + side,) + tuple(with_bones) if b in bi]
+    ss = lambda x: x * x * (3 - 2 * x)
+    t = np.arange(n) / max(n - 1, 1)
+    w = np.ones(n) if window is None else ss(np.clip((t - window[0]) / (window[1] - window[0]), 0, 1)) * (1 - ss(np.clip((t - window[2]) / (window[3] - window[2]), 0, 1)))
+    for f in range(n):
+        if w[f] <= 0:
+            continue
+        S_ = fr[f, bi[ua], :, 3]; E_ = fr[f, bi[la], :, 3]; H_ = fr[f, bi[hd], :, 3]
+        out_ = S_ - fr[f, bi[other], :, 3]; out_ /= np.linalg.norm(out_)          # from the other shoulder to this one
+        up_ = fr[f, bi["bip_head"], :, 3] - fr[f, bi["bip_pelvis"], :, 3]
+        up_ -= out_ * (up_ @ out_); up_ /= np.linalg.norm(up_)
+        fwd = np.cross(up_, out_) * (1.0 if side == "R" else -1.0)
+        # which way is forward: the side the hand is on while it is at the face (the face looks forward)
+        d_ = (out_ * shift[0] + up_ * shift[1] + fwd * shift[2]) / unit * w[f]
+        # pole = (outwards, up, forward): which side of the line shoulder - hand the elbow goes (None: the clip's side)
+        pl_ = (E_ - S_) + (E_ - H_) if pole is None else out_ * pole[0] + up_ * pole[1] + fwd * pole[2]
+        k_, t_ = ik2(S_, H_ + d_, np.linalg.norm(E_ - S_), np.linalg.norm(H_ - E_), pl_)
+        new[f, bi[ua], :, :3] = from_to(E_ - S_, k_ - S_) @ fr[f, bi[ua], :, :3]
+        new[f, bi[la], :, :3] = from_to(H_ - E_, t_ - k_) @ fr[f, bi[la], :, :3]; new[f, bi[la], :, 3] = k_
+        for b in [hd] + kids:
+            new[f, bi[b], :, 3] = fr[f, bi[b], :, 3] + (t_ - H_)
+    acc = lambda a_, b_: round(float(np.linalg.norm(np.diff(a_[:, bi[b_], :, 3], 2, axis=0), axis=1).max()), 2)
+    raw[sl] = new.astype("<f4").ravel()
+    tmp = base + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, base + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    else:
+        raise OSError("clips.bin is locked: " + base)
+    fz = int(np.argmax(w))
+    Hh = fr[fz, bi["bip_head"]]
+    return {"frames": n, "moved_frames": int((w > 0).sum()), "acc_hand": [acc(fr, hd), acc(new, hd)], "acc_elbow": [acc(fr, la), acc(new, la)],
+            "hand_from_head_cm_before": [round(float(x) * unit, 1) for x in (fr[fz, bi[hd], :, 3] - Hh[:, 3])],
+            "hand_from_head_cm_after": [round(float(x) * unit, 1) for x in (new[fz, bi[hd], :, 3] - Hh[:, 3])]}
+
+
+def straighten_back(cls, takes, steps=(("bip_spine_2", 6.0), ("bip_spine_3", 6.0)), head_keep=1.0, backup=".back0"):
+    """A pose that reads hunched on the toy body (Sniper, select-character clips, Tho: "trong hoi gu"): the upper spine
+    leans forward over the lower back and the big head hangs in front of it. Each (bone, degrees) in `steps` turns that
+    bone and everything below it in the skeleton (chest, neck, head, both arms, the item) backwards about the bone's own
+    position, round the horizontal side axis (the shoulder line); then the head is turned forward again by head_keep x
+    the total, about its own position, so the face keeps looking where it did. The same turn on every frame.
+    The untouched clips: <rig>.clips.bin<backup>."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    if not os.path.exists(base + ".clips.bin" + backup):
+        shutil.copyfile(base + ".clips.bin", base + ".clips.bin" + backup)
+    idx = json.load(open(base + ".clips.json")); bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    parents = json.load(open(base + ".json"))["parents"]
+    par = parents if isinstance(parents, dict) else {bones[i]: (bones[q] if isinstance(q, int) and q >= 0 else q) for i, q in enumerate(parents)}
+
+    def below(root):
+        out = []
+        for b in bones:
+            q = par.get(b)                               # not the bone itself: it is turned once, by the caller
+            while q in par and q is not None and q != -1:
+                if q == root:
+                    out.append(b); break
+                q = par.get(q)
+        return out
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    with open(base + ".clips.bin" + backup, "rb") as f:
+        raw0 = np.frombuffer(f.read(), dtype="<f4")
+
+    def rot(axis, deg):
+        a_ = np.radians(deg); k = axis / (np.linalg.norm(axis) + 1e-12)
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        return np.eye(3) + np.sin(a_) * K + (1 - np.cos(a_)) * (K @ K)
+    out = {}
+    for take in takes:
+        c = next((x for x in idx["clips"] if x["name"] == take), None)
+        if c is None:
+            continue
+        sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+        new = raw0[sl].reshape(c["frames"], nb, 3, 4).astype(float).copy()
+        lean0 = lean1 = 0.0
+        for f in range(len(new)):
+            P = lambda b: new[f, bi[b], :, 3]
+            up = P("bip_head") - 0.5 * (P("bip_foot_L") + P("bip_foot_R")); up /= np.linalg.norm(up)
+            side = P("bip_upperArm_R") - P("bip_upperArm_L"); side -= up * (side @ up); side /= np.linalg.norm(side)
+            fwd = P("bip_head") - P("bip_spine_1"); fwd -= up * (fwd @ up) + side * (fwd @ side)       # the way the head hangs out
+            if f == 0:
+                lean0 = float(np.linalg.norm(fwd))
+            if np.linalg.norm(fwd) < 1e-6:
+                continue
+            fwd /= np.linalg.norm(fwd)
+            axis = np.cross(fwd, up)                    # turning about it by +deg carries "up" towards -fwd... checked below
+            total = 0.0
+            for bone, deg in steps:
+                piv = P(bone).copy()
+                R = rot(axis, deg)
+                if ((R @ (P("bip_head") - piv)) @ fwd) > ((P("bip_head") - piv) @ fwd):
+                    R = rot(axis, -deg)
+                for b in [bone] + below(bone):
+                    new[f, bi[b], :, :3] = R @ new[f, bi[b], :, :3]
+                    new[f, bi[b], :, 3] = R @ (new[f, bi[b], :, 3] - piv) + piv
+                total += deg
+            if head_keep:
+                piv = P("bip_head").copy(); R = rot(axis, total * head_keep)
+                # the opposite way of the steps
+                probe = rot(axis, 1.0) @ up
+                if (probe @ fwd) < 0:
+                    R = rot(axis, -total * head_keep)
+                for b in ["bip_head"] + below("bip_head"):
+                    new[f, bi[b], :, :3] = R @ new[f, bi[b], :, :3]
+                    new[f, bi[b], :, 3] = R @ (new[f, bi[b], :, 3] - piv) + piv
+            if f == 0:
+                h = P("bip_head") - P("bip_spine_1"); lean1 = float(h @ fwd)
+        raw[sl] = new.astype("<f4").ravel()
+        out[take] = {"frames": int(c["frames"]), "head_ahead_of_spine_1": [round(lean0, 2), round(lean1, 2)]}
+    tmp = base + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, base + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    else:
+        raise OSError("clips.bin is locked: " + base)
+    return out
+
+
+def sniper(shift=(13.0, 0.0, 0.0), idle_shift=(-9.0, -11.4, 7.4), idle_pole=(0.5, -1.0, -0.6), back_steps=(("bip_spine_1", 4.0), ("bip_spine_2", 7.0), ("bip_spine_3", 7.0))):
+    """The Sniper's select-character clips. Anim01: the left hand out of the cheek while it goes up to the glasses.
+    Idle: the right arm holding the rifle was folded to 68 degrees with the hand out beside the shoulder (Tho: "tay
+    ... gap di dang"); the hand (with the rifle: with_bones) is brought to where Anim01 holds it relative to the
+    shoulder, in front of the hip, which opens the elbow to about 86 degrees and lets the two clips meet."""
+    out = {"Anim01": shift_hand("Sniper", "SelectionMenu_Anim01", "L", shift)}
+    out["Idle"] = shift_hand("Sniper", "SelectionMenu_Idle", "R", idle_shift, window=None, with_bones=("weapon_bone", "weapon_bone_1"), pole=idle_pole)
+    # last: the back upright (reads <rig>.clips.bin.back0, which was made AFTER the two hand moves above: if their
+    # numbers change, delete .back0 first)
+    out["back"] = straighten_back("Sniper", ("SelectionMenu_Idle", "SelectionMenu_Anim01"), back_steps)
+    return out
+
+
+def shrink_carry(cls, takes, k, side="L", pivot="weapon_bone", with_bones=("weapon_bone_1",), backup=".carry0"):
+    """An item carried on the shoulder is made smaller than the guns (the Engineer's tool box: AlignBones.toyScale
+    0.62 on top of weaponScale 2.3; at 2.3 it was bigger than his head). The clips were baked for the big item, so
+    the hand that steadies it now hovers above it. Per frame the wrist goes to pivot + k x (wrist - pivot), i.e. it
+    keeps its place ON the item as the item shrinks about `pivot` (the bone the item hangs on); the arm follows by
+    two-bone IK with the elbow on the clip's side, the hand keeps its turn. Smooth by construction (a fixed share of
+    the clip's own offset). with_bones: the item's OTHER bones go the same way (the tool box's handle rides
+    weapon_bone_1, 43 units from weapon_bone: each bone shrinking about itself left the handle floating above the
+    box). Reads <rig>.clips.bin<backup> (made on the first run)."""
+    base = os.path.join(EXPORT, "ToyN%sRig" % cls)
+    if not os.path.exists(base + ".clips.bin" + backup):
+        shutil.copyfile(base + ".clips.bin", base + ".clips.bin" + backup)
+    idx = json.load(open(base + ".clips.json"))
+    bones = idx["bones"]; nb = len(bones); bi = {b: i for i, b in enumerate(bones)}
+    with open(base + ".clips.bin", "rb") as f:
+        raw = np.frombuffer(f.read(), dtype="<f4").copy()
+    with open(base + ".clips.bin" + backup, "rb") as f:
+        raw0 = np.frombuffer(f.read(), dtype="<f4")
+    ua, la, hd = "bip_upperArm_" + side, "bip_lowerArm_" + side, "bip_hand_" + side
+    kids = [b for b in bones if b.endswith("_" + side) and b.split("_")[1] in ("thumb", "index", "middle", "ring", "pinky")] + [b for b in ("effect_hand_" + side,) if b in bi]
+    out = {}
+    for take in takes:
+        c = next((x for x in idx["clips"] if x["name"] == take), None)
+        if c is None:
+            continue
+        sl = slice(c["offset"], c["offset"] + c["frames"] * nb * 12)
+        fr = raw0[sl].reshape(c["frames"], nb, 3, 4).astype(float); new = fr.copy()
+        dist = []; miss = 0.0
+        for f in range(len(fr)):
+            P = fr[f, bi[pivot], :, 3]; S = fr[f, bi[ua], :, 3]; E = fr[f, bi[la], :, 3]; H = fr[f, bi[hd], :, 3]
+            dist.append(float(np.linalg.norm(H - P)))
+            for b in with_bones:
+                if b in bi:
+                    new[f, bi[b], :, 3] = P + k * (fr[f, bi[b], :, 3] - P)
+            T = P + k * (H - P)
+            kk, tt = ik2(S, T, np.linalg.norm(E - S), np.linalg.norm(H - E), (E - S) + (E - H))
+            miss = max(miss, float(np.linalg.norm(tt - T)))
+            new[f, bi[ua], :, :3] = from_to(E - S, kk - S) @ fr[f, bi[ua], :, :3]
+            new[f, bi[la], :, :3] = from_to(H - E, tt - kk) @ fr[f, bi[la], :, :3]; new[f, bi[la], :, 3] = kk
+            for b in [hd] + kids:
+                new[f, bi[b], :, 3] = fr[f, bi[b], :, 3] + (tt - H)
+        acc = lambda a_, b_: round(float(np.linalg.norm(np.diff(a_[:, bi[b_], :, 3], 2, axis=0), axis=1).max()), 2) if len(a_) > 2 else 0.0
+        raw[sl] = new.astype("<f4").ravel()
+        out[take] = {"frames": len(fr), "hand_to_pivot_units": [round(min(dist), 1), round(max(dist), 1)], "miss": round(miss, 2), "acc_hand": [acc(fr, hd), acc(new, hd)], "acc_elbow": [acc(fr, la), acc(new, la)]}
+    tmp = base + ".clips.bin.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw.tobytes())
+    for attempt in range(40):
+        try:
+            os.replace(tmp, base + ".clips.bin"); break
+        except OSError:
+            import time; time.sleep(0.5)
+    else:
+        raise OSError("clips.bin is locked: " + base)
+    return out
+
+
+def engineer(hand_shift=(0.0, -14.0, 0.0)):
+    """The Engineer's select-character clips. The popup shows the WRENCH (ConfigManager.classMenuWeapon), which the
+    clips rest on the right shoulder with the hand folded up beside the ear: on the toy the wrench lies inside the
+    head (0.36 of its radius) and the arm is bent double ("tay phải cầm cờ lê gập gắt, cờ lê xuyên qua đầu").
+    The hand is lowered 14 cm in front of the shoulder (arm by IK); the wrench then clears the head with no wrist
+    turn at all. Constant on the idle, eased in over frames 14-28 of Anim01, which holds the idle's pose from there
+    to its end. (A first try turned the wrist 29 degrees instead: out of the head, the arm still bent double.)"""
+    out = clear_head("Engineer", takes=("SelectionMenu_Idle",), gun="Wrench", power=2.0, max_wrist=60.0, hand_shift=hand_shift)
+    deg = (out["SelectionMenu_Idle"].get("wrist_deg") or [0.0, 0.0])[1]
+    out.update(clear_head("Engineer", takes=("SelectionMenu_Anim01",), gun="Wrench", power=2.0, ramp=(14, 28, deg), hand_shift=hand_shift))
+    return out
+
+
+def engineer_box(k=0.62):
+    """The clips that carry the tool box (base layer of BOX), for the box at AlignBones.toyScale k."""
+    idx = json.load(open(os.path.join(EXPORT, "ToyNEngineerRig.clips.json")))
+    add = set(x.lower() for x in idx.get("additive", []))
+    box = tuple(c["name"] for c in idx["clips"] if "building_deployed" in c["name"].lower() and c["name"].lower() not in add
+                and not c["name"].lower().startswith(("jumpland", "layer", "attack")))
+    return shrink_carry("Engineer", box, k)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("scout", "engineer", "sniper"):
+        o_ = {"scout": scout, "engineer": engineer, "sniper": sniper}[sys.argv[1]]()
+        if sys.argv[1] == "engineer":
+            o_.update(engineer_box())
+        print(json.dumps(o_, indent=1)); sys.exit(0)
     kw = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
     out = run(**kw)
     out.update(hose_to_pack())

@@ -1050,3 +1050,140 @@ Bezier on the baked clips (hose start on the gun taken from `stand_SECONDARY`, e
 bip_spine_2, which is still inside the re-proportioned pack). It runs right after `run()` in `python toy_grip.py`.
 For a new left-hand gun: check the menu clips for everything the bake does by weapon tag.
 
+### 16.12 Scout redone one at a time (29 Nov 2026, waiting for Tho)
+
+Order run: weights in Blender (no reweigh, RBody only) -> `orange_to_skin` for the red blush -> `python toy_grip.py scout`
+(clips) -> `stage_finish("Scout", "ToyNScout5", shapes_kw=<fix_args>, tex_kw={"keep_above": 97}, pre=teeth_normals(6))`
+-> Unity `BuildNew`. Parameters: `fix_args` in `blend/ToyNScout.blend`; clip data in `export/ToyNScoutRig.head_clear.json`.
+
+| Seen (Unity, select-screen angle, 2000 px) | Real cause | Fix |
+|---|---|---|
+| A black ragged speck on the hair at the back of the head | NOT the mesh: the scattergun's muzzle. The menu clips rest the gun on the shoulder / swing it past the ear, and the toy's head is twice as wide: the gun went THROUGH the head | `toy_grip.clear_head`: per frame the smallest turn that takes every sample point of the gun out of the head (ellipsoid measured in Unity): the hand about the WRIST (idle: one constant 22 degrees, the gun now lies behind the neck); when the gun sweeps through the head (Anim01, 14 frames) the whole arm out to the side about the SHOULDER, one way for the clip, widened and blurred over time |
+| Left thumb torn into shards in the menu idle | the thumb is fused to the index finger in the mesh; the thumb bones pull it off (edges index_0 - thumb_1 stretched 10 units). `tidy_thumb` alone did not help | all thumb-bone weights -> `bip_hand` (no thumb animation for fused thumbs) |
+| The bag strap on the back drawn out into a flap; 81 stretched edges on stand_primary | the strap crosses the LEFT shoulder: the left arm's weights ran down the flank to the belt (weight map: one side red to the waist, the other only at the shoulder) | `mirror_shoulder("R")`, then `spatial_weights`, `soften_seams(rings=2, iters=6)`, `clamp_arm` (81 -> 18 edges) |
+| Black spikes down the hair on the MATCH mesh when the head turns | the smoothing steps had bled spine_3 20-64 % into head vertices up to z 125 | every vertex above z 104 with any head weight -> `bip_head` 1.0. Check after any `spatial_weights` / `soften_seams`: no vertex well above the neck may carry a body bone |
+| Blue blotch on the elbow / wrist skin (blue team), red blush (red team) | Meshy painted a red blush on the skin; `team_textures` takes it for cloth | `orange_to_skin(("bip_lowerArm_R",), is_stain=red, max_faces=400)` and L (new `is_stain`, `max_faces` arguments) |
+| Red fleck at the collar on the blue team | collar faces counted as head | `keep_above=97` |
+| Melee swing: feet slide 25 cm | the additive clip TURNS the pelvis; the feet go opposite ways (their mean moves 5 cm), so `plant_additive` (a shift) cannot fix it | `toy_grip.freeze_legs_additive("Scout", "layer_melee_swing")`: pelvis + legs take the clip's first frame on every frame (feet 0.0 cm, the turn passes into spine_0) |
+| Match mesh: red dot on the dog tag, specks | decimation leaves faces whose UV corners lie in different islands | `fix_stretched_uv(obj="RBodyLod")` after `make_lod` (now inside `stage_finish`) |
+
+Traps met:
+- `unfold` (ironing folded faces by smoothing; in toy_fix with `fold_report`): made the left palm WORSE (the fist has
+  inner pockets). Not used. `fold_report` is still useful to locate crumples.
+- A bat drawn whole OVER the back of the head in a view from behind is BEHIND the head, not through it. I took it for
+  a penetration and tried squarer head shapes / the convex hull (arm thrown out 54 degrees). Measure in Unity first
+  (item vertices in the head bone's frame against the head shape) and remember occlusion.
+- Clip units differ per character: Scout 1 unit = 1.149 cm, bone frames x-mirrored against Unity, world mirrored too.
+- The Scout's default weapon is 1 (Scattergun); the menu clip is `selectionMenu_Idle` / `_Anim01` / `_all`.
+
+Left as it is (seen, not fixed): on Anim01 the gun still grazes the left ear for 2-3 frames of the swing down (depth
+0.08 of the head's radius); the match mesh has a small skin-coloured streak on the back of the shirt, a black
+triangle on the right sleeve and two black slivers on the right forearm (decimation folds); small dark pits on the
+palm side of the left wrap; the cap is flat black. Not looked at in a real match or the real popup.
+
+### 16.13 Engineer redone one at a time (29 Nov 2026, waiting for Tho)
+
+Order run: `stage_weights("Engineer", do_repair=False, tube=True, neck_band=(84, 91.5), neck_colour=True)` (new collar
+rule) -> `spatial_weights()` -> `soften_seams(rings=2, iters=6)` -> thumb weights to `bip_hand` -> `soften_seams` for
+upperArm / lowerArm R, L -> `orange_to_skin` twice (below) -> `stage_finish("Engineer", "ToyNEngineer4",
+shapes_kw=None, tex_kw={"keep_above": 96})` -> `flip_folded` -> `ta.export` -> clips with `toy_grip` -> `BuildNew`.
+No face shapes on the Engineer (goggles, closed mouth). Parameters: `fix_args` in `blend/ToyNEngineer.blend`.
+
+| Seen | Real cause | Fix |
+|---|---|---|
+| Menu clips: the shotgun on the shoulder goes up THROUGH the hard hat (deep: 0.6 of the head's radius) | as the Scout: the head is twice as wide | `toy_grip.head_clear_data("Engineer", <dump>, "SelectionMenu_Idle")` then `clear_head(..., gun="Shotgun", power=2)`: the wrist alone cannot (limit 24 degrees), so the arm is lifted out about the shoulder, 32 degrees constant on the idle, 0-34 on Anim01. The gun now stands beside the head |
+| Match mesh: black triangular holes in the hard hat (what the top-down camera sees) | single faces folded over by the decimation (one at the very top pointing down); Unity culls them | new `tf.flip_folded(objs=("RBodyLod",), z_min=104, centre=(0, 0, 118))` after `stage_finish` (winding only), then `ta.export` |
+| 34 stretched edges on the run clip at the back of the neck, strap buckles sliding | old collar rule (buckle islands 100 % collar) | rerun `stage_weights` + `spatial_weights` (34 -> 9, stand 23 -> 4) |
+| Elbow: 12-unit edges after the reweigh | weight step 0.93 -> 0.28 over one edge at the rolled sleeve | `soften_seams(bone=...)` for the four arm bones |
+| Right thumb torn (thumb_2 - index_0 edges 8.8) | thumb fused to the index finger | thumb weights -> `bip_hand` |
+| Grey smudge on the left finger tips | Meshy's paint | `orange_to_skin(("bip_hand_L",), is_stain=grey, max_faces=300)`; `is_stain` is now tested BEFORE "dark" |
+| Right glove: dark grey finger pads read as ragged spikes against the gun | Meshy's paint | `orange_to_skin(<the four finger_0_R bones>, is_stain=grey, is_base=yellow, max_faces=600)` (new `is_base`: what the stain is repainted as). Only the finger bones, or the glove's grey band goes too |
+
+Attack clips measured (base + additive state): shotgun 3.2 cm of foot slide, pistol and wrench 0.0: left alone.
+
+Left as it is: a few grey remnants on the glove's knuckles; two or three pin-point dark dots and one small black
+triangle still on the hat of the match mesh; a dark crumb at the base of the left thumb; a sliver of skin showing at
+the sharply bent right elbow in the menu pose; the shotgun's texture is nearly black. Not seen in a real match / popup.
+
+**Engineer, round 2 (Tho: "Anim trong popup selector đang hơi dặt dẹo, tay phải cầm cờ lê gập gắt, cờ lê xuyên qua
+đầu. trong trận khi build, hộp đồ vác trên vai đang to quá, và sửa lỗi mấy preview đồ build phía trước nhân vật"):**
+
+- **I had tuned the menu clips on the wrong weapon.** The popup shows `ConfigManager.classMenuWeapon[class]`:
+  Engineer and Spy = Mele, Medic = Secondary, the rest Primary. `CharacterConfig.defaultWeapon` (Engineer: Shotgun) is
+  what HOME equips. The 32-degree shoulder turn made for the shotgun is what looked limp with the wrench. Always read
+  `classMenuWeapon` first (memory: menu-weapon-per-class).
+- Wrench in the head + arm bent double: the clip folds the hand up beside the ear. `toy_grip.engineer()`:
+  `clear_head(..., hand_shift=(0, -14, 0))` lowers the hand 14 cm in the body's frame (arm by IK); the wrench then
+  clears the head with no wrist turn. Constant on `SelectionMenu_Idle`, eased in over frames 14-28 of
+  `SelectionMenu_Anim01` (`ramp`). Tried and dropped: a 29-degree wrist turn (out of the head, arm still doubled);
+  opening the elbow (hand goes UP, deeper into the head); a shoulder "bump" for the 5 frames where the wrench is
+  flipped up through the head (carried it into the head on the frames around). Those 5 frames (18-22 of 151) still pass
+  through the head, as in the old bake.
+- Tool box too big: it is a workshop item on `weapon_bone` / `weapon_bone_1`, scaled with the guns (2.3). New field
+  `AlignBones.toyScale` (toy characters only), `ToolBox.prefab` = 0.62. Each of the item's bones shrinks about itself,
+  so the handle (weapon_bone_1, 43 units from weapon_bone) floated above the box: `toy_grip.engineer_box()` =
+  `shrink_carry("Engineer", <11 BUILDING_DEPLOYED clips>, 0.62)` moves weapon_bone_1 and the left wrist to
+  pivot + 0.62 x (their offset from weapon_bone), arm by IK. Original clips: `.clips.bin.carry0`.
+- Blueprints not shown: `ToyCharacterBuilder` deactivated EVERY SkinnedMeshRenderer of the old prefab, the four
+  blueprints' own meshes under `BluePrints/*` included (the Blueprint object was switched on, its renderer's object was
+  off). Both build paths now skip renderers under a `Blueprint`. Checked by switching the Sentry blueprint on in an
+  editor render (old prefab: drawn; toy before: nothing; toy after: drawn). Not tried in Play mode.
+
+`python toy_grip.py engineer` runs both clip steps. After any rebake of the Engineer's clips run it before `BuildNew`.
+
+
+### 16.14 Sniper redone one at a time (29 Nov 2026, waiting for Tho)
+
+The night-run Sniper's weights were already sound (`stretch_check`: 0 / 2 / 0 / 0 edges, no body bone above the neck,
+thumbs not fused), so NO reweigh. Order run: three spot fixes in Blender (below) -> `stage_finish("Sniper",
+"ToyNSniper3", shapes_kw=None, tex_kw={"keep_above": 88.6})` -> `python toy_grip.py sniper` -> `BuildNew("Sniper")`.
+Popup weapon = Sniperrifle (classMenuWeapon Primary). Notes in `fix_args["round2"]` of `blend/ToyNSniper.blend`.
+
+| Seen (Unity, select-screen angle, 2000 px) | Real cause | Fix |
+|---|---|---|
+| A black vertical sliver on the left cheek beside the mouth, in every view | ONE face (31144, 1 unit^2, at 5.8 / -14.4 / 97.5) wound the wrong way: culled, the outline pass shows through | list the flipped faces with their area (the `fold_report` test), reverse that face on RBody and PA. The other 230 "flipped" faces are the glasses' rim and the hat's brim: left alone |
+| A black spike sticking out of the inside of the left knee | one stray vertex (11193) 3 units off its neighbours | vertex -> mean of its neighbours (RBody and PA). Found by: distance to the neighbours' mean > 1.2 x the mean edge, z 12-45 |
+| Right hand on the rifle's grip: a dark purple patch and black triangles between thumb and palm | Meshy painted the inside of the fist dark brown (178 faces) | `orange_to_skin(("bip_hand_R",), is_stain=dark (max < 0.34, r >= g), max_faces=300)` |
+| `SelectionMenu_Anim01`: the left hand goes up to the glasses and sinks into the cheek up to the wrist (side view: only the glove's cuff showed) | the head is twice as wide as the old one | new `toy_grip.shift_hand("Sniper", "SelectionMenu_Anim01", "L", (13, 0, 0))`: the hand moved 13 cm outwards in the body's frame, arm by IK, eased in / out over 14-26 % and 56-68 % of the clip. Hand acceleration 3.20 -> 3.14. Original clips: `.clips.bin.hand0` |
+
+Measuring traps met:
+- A hand / gun "inside the head" test against a table of head radii by direction, or against the nearest head vertex's
+  normal, gives false alarms on this head: the hat's brim, the glasses and the ears are thin sheets (the idle's rifle
+  "4-7 cm inside" = beside the brim). A side render at 90 degrees to the hand settled it.
+- A Unity command that compares every gun vertex with every head vertex on 120 frames blocks the editor for ten
+  minutes ("Hold on..."): subsample, or bin the head once.
+
+Left as it is: the rifle's stock goes 3.3 cm into the chest on `stand_PRIMARY` (4.7 on the shot); small pale scuffs
+Meshy painted on the back of the vest and the trouser legs, an orange dot on the glove, a red speck at the right knee;
+a tiny dark triangle at the right wrist; the attack clips' foot slide was not measured. Not seen in a real match / popup.
+
+**Sniper, round 2 (Tho, with a screenshot of the popup from behind: "Tay trong popup select character đang bị gập
+dị dạng. và kiểm tra effect nòng súng khi bắn smg effect đang bị to sáng cả vùng màn hình"):**
+
+- Right arm on `SelectionMenu_Idle`: the clip folds the elbow to 68 degrees with the hand out beside the shoulder and
+  the elbow up and back; from behind (the popup can be turned) the short toy arm reads as a broken stump. I had only
+  judged the front. `toy_grip.sniper()` now also runs `shift_hand("Sniper", "SelectionMenu_Idle", "R", (-9, -11.4, 7.4),
+  window=None, with_bones=("weapon_bone", "weapon_bone_1"), pole=(0.5, -1, -0.6))`: the hand (with the rifle) goes to
+  where `SelectionMenu_Anim01` holds it relative to the shoulder (in front of the hip), the elbow opens to 85 degrees
+  and, new `pole` argument, hangs DOWN beside the body instead of out to the side. Check a held-weapon pose from yaw
+  0 / 330 as well as 160 / 200.
+- SMG "lights up a whole area": NOT a toy problem and not the particles' size (0.3-0.45 m, measured). The MFPS prefab
+  `MuzzleFlashEffect` has the ParticleSystem **Lights module** on: every shot = 20 point lights (range 2, intensity 8)
+  on the ground. Reproduced in a solo match (Play mode, `Time.timeScale` 0.02, `currWeapon.FireOnce()`, then
+  `ScreenCapture`): an orange glow about 10 m wide. Lights module switched off on `Resources/Weapons/Smg.prefab` (the only
+  weapon with it; Degreaser / Flamethrower / Phlogistinator carry an ordinary Point light, not touched).
+  To catch a 0.1 s effect in a screenshot: slow time to 0.02 BEFORE firing and capture in the next command.
+- Starting a solo match from a command (Play mode, scene Home): `LobbyManager.instance.sigleMap / sigleGameMode`, then
+  `GUIManager.instan.CreatePopup<PopupSelectClass>(true)`, `.OnSelectClass(TF2Class.sniper)`, `.OnDoneClick()`; the local
+  player: `TF2Player.isMainPlayer`, `PlayerFPSController.SwitchWeapon(WeaponType.Secondary)`, `currWeapon.FireOnce()`.
+
+**Sniper, round 3 (Tho: "anim cầm súng ở popup select character đang trông hơi gù"):** on both menu clips the upper
+spine leans forward over the lower back and the head hangs 8.9 cm in front of `bip_spine_1` (measured in the clip);
+with the toy's big head and hat that reads as a hunch. New `toy_grip.straighten_back("Sniper", (Idle, Anim01),
+(("bip_spine_1", 4), ("bip_spine_2", 7), ("bip_spine_3", 7)))`: each bone and everything below it (chest, neck, head,
+arms, rifle) is turned backwards about the bone, round the shoulder line; then the head alone is turned forward by the
+total (18 degrees) so the face looks where it did. Head now 0.2 cm ahead of spine_1. It runs LAST in `toy_grip.sniper()`
+and reads `.clips.bin.back0` (made after the two hand moves: delete it if their numbers change).
+Bug met on the way: the helper listing "the bones below X" also returned X, so X was turned twice; the head got twice
+its counter-turn and looked at the floor. After any spine change look at the face's pitch from the side, not only at
+the back's line.
