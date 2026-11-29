@@ -970,3 +970,83 @@ Tham số: `fix_args` trong `blend/ToyNPyro.blend`, texture `ToyNPyro3`.
   Quy đổi: Unity (x, y, z) m = clip (−x, z, −y) x 2,2 cm. Bản gốc: `.clips.bin.melee0`. Texture `ToyNPyro5`.
 - Cách kiểm trượt chân cho MỌI clip additive: lệnh Unity trong phiên này (Play state gốc + state additive ở từng khung,
   so vị trí `bip_foot_L/R` với lúc chỉ có state gốc). Nên chạy cho clip chém / bắn của các nhân vật khác.
+
+### 16.9 Heavy: "ngón tay cái ... trong anim select character ... đang bị biến dạng" (29 Nov 2026)
+
+- Ngón cái TRÁI (tay đặt trên quai súng). Hai nguyên nhân, cả hai có sẵn từ lúc nghỉ nhưng chỉ lộ khi nắm quai:
+  1. trọng số `bip_thumb_0_L` loang dọc mép găng lên tới cổ tay (xa nhất 9,8 đơn vị khỏi trục ngón cái): khi ngón cái
+     khép, nó kéo cả mép găng → ngón cái thành một mảng bẹt. `tf['tidy_thumb'](side)`: phần của xương ngón cái tắt dần
+     theo khoảng cách tới trục ngón (đủ trong 3, hết ở 5,5 đơn vị), phần lấy đi trả về `bip_hand`. Chạy cho cả hai tay.
+  2. Meshy tô đầu ngón cái trái bằng màu CAM của huy hiệu găng. `tf['orange_to_skin'](("bip_hand_L",))`: xét theo CỤM
+     mặt cam liền nhau; cụm giáp da nhiều hơn giáp đen là vết bẩn trên da (72 mặt) → lấy texel da gần nhất; huy hiệu
+     trên găng (giáp đen) được để yên.
+- Đã thử và SAI trước khi ra cách trên: chọn mặt theo độ bão hoà (bắt nhầm mặt đen), theo "toàn bộ đỉnh thuộc ngón cái"
+  (bỏ sót mặt cam, rồi tô nhầm da lên găng). Ảnh material của Heavy là `Image_0.001`, không phải `Image_0`.
+- Khi chụp bàn tay: ngắm vào trung bình các xương ngón, khung 12–20 đơn vị, 6 góc; trong Unity chụp 2400 px rồi cắt.
+- Chỉ đổi trọng số + UV; không chạy lại reweigh. Xuất bằng `stage_finish("Heavy", "ToyNHeavy6", shapes_kw=<face_shapes
+  trong fix_args>)` (phải truyền shapes_kw: để None thì `.shapes.json` bị xoá).
+
+### 16.10 Medic làm lại theo cách từng nhân vật (29 Nov 2026, chờ Tho duyệt)
+
+Thứ tự đã chạy: `stage_weights(do_repair=False, tube=True, drop_islands=<26 island ba lô Meshy>)` → `smooth_skirt(iters=7,
+rings=1)` → `spatial_weights()` → `soften_seams()` (đầu) → `tidy_thumb` L/R → `soften_seams` cho upperArm / lowerArm L/R →
+gắn lại `RTank` → `stage_finish("Medic", "ToyNMedic3", shapes_kw=<fix_args>, tex_kw={"keep_above": 90.6})`.
+
+- **BẪY: `drop_islands`.** `stage_weights` lấy danh sách island phải bỏ từ `ns['dropped']`, chỉ có sau `prep()`. Mở lại
+  blend rồi gọi thẳng `stage_weights` thì ba lô Meshy (26 island đã bỏ) được gắn TRỞ LẠI vào RBody, và `prep()` chạy sau đó
+  cũng không tìm ra nữa. Danh sách nay nằm trong `fix_args["dropped"]`; nhân vật nào có phần bị bỏ phải truyền lại.
+- Cúc áo (island 22, 27, 30 ở x = 2..5) ăn 79–95% `bip_collar_L` theo luật collar cũ → trượt trên ngực. Luật mới + một
+  bộ trọng số cho mỗi island: còn tối đa 6% collar.
+- Cạnh bị kéo giãn > 3 lần: trước 19–73 cạnh mỗi dáng (tới 11 đơn vị, ở cổ và khuỷu phải), sau 0–11 cạnh (tối đa 5,5).
+- Ba lô y tế (`RTank`): trọng số = phần lưng dưới nó, chỉ lấy xương sống (spine_3 .59 / spine_2 .41; lần đầu lấy cả vùng
+  lệch một bên nên dính 24% collar_L và ba lô nghiêng), dời 4,0 về trước cho sát lưng.
+- Cà vạt đội xanh: nằm trong vùng đầu nên giữ màu đỏ → `keep_above=90.6` (ngay dưới da cằm).
+- Clip cộng thêm (đo trong Unity): bắn `MedicGun` 5,1 cm, vung cưa 6,9 cm trượt chân. `plant_additive` nay TỰ KHỚP hệ toạ độ:
+  lệnh Unity ghi thêm vị trí 9 xương ở khung đầu của `stand_MELEE` (`"cal"`), Blender khớp affine với cùng khung trong
+  `.clips.bin` (sai số 2e-7 m). Hệ số 2,2 cm và phép xoay của Pyro KHÔNG dùng được cho Medic (clip space khác). Sau sửa
+  4,9 cm khi lấy mẫu 61 điểm: phần còn lại là sai lệch GIỮA các khung (ở đúng khung thì bằng 0), không khử thêm được.
+- Không sửa: không có chớp mắt (mắt vẽ trên tròng kính); gót giày thò qua vạt áo sau khi chạy; trên lưng còn nét viền của
+  ba lô Meshy trong texture (ba lô y tế che); một chấm đỏ ở nút cà vạt đội xanh.
+
+### 16.11 Medic: hands on the medigun in the menu clips (29 Nov 2026)
+
+Tho, select-character popup: "Anim medic ... chưa cầm súng đúng chỗ tay cầm". The popup (and Home) shows the weapon of
+`CharacterConfig.defaultWeapon`: for the Medic that is 2 = Secondary = **MedicGun**, not the SyringeGun. Check the menu
+clips of a character with THAT weapon (Spy: also 2).
+
+| Seen | Cause | Fix |
+|---|---|---|
+| Left fist on the gun's body, the fore grip hanging free under it; right hand open in the air above / behind the top handle | `bake_clip` takes `weapon_bone` (right hand) as the grip and scales the gun 2 x about it. The medigun's mesh rides `weapon_bone_L` (left hand): scaled from a pivot in the other hand, both grips end up 12-16 cm from the hands | `toy_grip.py` (numpy only, `python toy_grip.py`): on `SelectionMenu_Idle` / `SelectionMenu_Anim01` the gun moves 16 cm up in its own frame (fore grip into the left fist; the left arm is nearly straight, the hand could not go down), the right hand goes to the handle by IK |
+| After moving the gun, the top handle hung UNDER the gun | The handle (item bone `vm_weapon_bone_L`, 703 verts) hangs off `joint_lever`, a bone of the character under `weapon_bone_L`. Left in place it dropped 2 x the gun's move (children of the scaled bone) | Every bone under `weapon_bone_L` moves with the gun (`RIGID`; the hose joints with a falloff to the pack) |
+| Right hand on the handle at the end of Anim01 but 12 cm off earlier | The clip's hand follows the LEVER (it turns 12 degrees), not the gun's body: 4 cm of play against the lever, 12 cm against the body | The hand is placed in the lever's frame (`anchor()`): Idle = rigid on it (pose of Anim01's last frame), Anim01 = its own motion + a constant nudge |
+
+Measure, do not judge by eye: dump the gun's vertices and the finger vertices in the gun bone's frame from Unity (find
+the grip bar and the handle bar), then per frame `knuckles - bar` (now 0.6-5 cm on every frame of both clips).
+1 clip unit = 1.596 cm on the Medic, the clip's gun frame has x mirrored against Unity's. The untouched clips are in
+`ToyNMedicRig.clips.bin.grip0`; a rebake of the menu clips needs `python toy_grip.py` again before `BuildNew`.
+In-match clips (same day, Tho: "Sửa clip trong trận"): `toy_grip.MATCH` = stand / jumpstart / jumpfloat / 8 runs of
+`_SECONDARY`, all "attach" (the right hand is rigid on the lever there). The gun sits differently in the left hand on
+these clips, so the gun's move is found per clip from the left knuckles (`LEFT_KNUCKLES`): menu (-1, 16, -3.5) cm,
+match (0.3, 7, 4.6). The hand's jerk equals the gun's own; the right elbow's peak rises on runS / SW / NW (9.5 -> 14,
+12 -> 23, 12 -> 17) at the frames where the gun itself jumps, and falls on SE / W. The additive arm clips
+(AttackStand_SECONDARY, _Prefire, _Postfire, jumpland) are deltas and were not touched; not seen in a match.
+
+Attack in a match + the pack (same day, Tho: "tay cầm trong trận khi attack chưa đúng ... bình sau lưng đang bị dẹt
+theo chiều dọc"). `python toy_grip.py` now runs all three steps (`run`, `additive_follow`, `right_gun`).
+
+| Seen | Cause | Fix |
+|---|---|---|
+| Firing the medigun (`ArmLayer.Secondary.AttackStandPre` = `AttackStand_SECONDARY_Prefire`): the top handle swings up, the right hand stays beside it (up to 32 cm off) | An additive clip keeps the OLD arm's local turns; on the short, differently folded toy arm they do not carry the hand as far as the lever goes | `toy_grip.additive_follow`: the animator is worked out as Unity does it (per bone in the parent's space: turn = base * ref^-1 * clip, move = base + clip - ref, ref = the clip's frame 0) on frame 0 of `stand_SECONDARY`, the hand is put on the lever by IK, and the three arm bones' turns in the clip become ref * base^-1 * wanted. Frame 0 is left alone |
+| Syringe gun (the Medic's attack weapon, `PRYMARY`): the right hand lay along the lower receiver with the pistol grip sticking out below / behind it; the left palm hovered 4 cm under the fore-end | "handle at the knuckles" put the big rigid hand above the grip | `toy_grip.right_gun`: the gun moves (3, 8.5, 3) cm in its own frame on stand / jump / 8 runs of `_PRIMARY` (grip up into the hand), the left hand follows by IK and comes 4 cm up |
+| The pack on the back squashed flat | `add_original_part` scales x / y by 1.3 f and z by 0.63 spine: 1.884 against 1.142 on the Medic | One scale on all axes (1.534: z 59-97, pelvis top to under the head; 33.5 wide instead of 41), front 2-3 cm in the back. An original part must keep its proportions: pick the scale from the height that fits, not per axis |
+
+Preview of an attack: `Preview(prefab, "", 0, blue, item, png, yaw, size, pitch, null, "Meidc.SECONDARY.Movement",
+"ArmLayer.Secondary.AttackStandPre", t)` (base state / arm state by full path). Seen in editor renders only.
+
+Hose in the menu clips (same day, Tho: "dây súng medigun ở anim select character ... không nối vào bình"): the menu
+clips are not baked as the medigun's (`left_gun_tags=('SECONDARY',)` goes by the FBX a take comes from), so
+`make_hose` never ran on them and the raw chain ended 41-49 cm from the pack. `toy_grip.hose_to_pack` builds the same
+Bezier on the baked clips (hose start on the gun taken from `stand_SECONDARY`, end at `hose_attach` (3, 12, 66) on
+bip_spine_2, which is still inside the re-proportioned pack). It runs right after `run()` in `python toy_grip.py`.
+For a new left-hand gun: check the menu clips for everything the bake does by weapon tag.
+

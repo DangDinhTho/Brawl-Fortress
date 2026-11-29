@@ -2142,7 +2142,14 @@ def _tile(paths, out, cols):
         sheet[r * h:(r + 1) * h, c * w:(c + 1) * w] = a
         bpy.data.images.remove(im)
     o = bpy.data.images.new("tile", cols * w, rows * h); o.pixels.foreach_set(sheet.ravel())
-    o.filepath_raw = out; o.file_format = "PNG"; o.save(); bpy.data.images.remove(o)
+    o.filepath_raw = out; o.file_format = "PNG"
+    try:
+        o.save()
+    except RuntimeError:                              # the old picture is open in a viewer (Windows locks it): a new name
+        import time
+        out = out[:-4] + "_%d.png" % int(time.time() % 100000)
+        o.filepath_raw = out; o.save()
+    bpy.data.images.remove(o)
     for p in paths:
         try:
             os.remove(p)
@@ -2250,7 +2257,10 @@ def stage_weights(cls, repair_kw=None, do_repair=True, clean=None, poses=("selec
         p = Mw["bip_spine_2"][:3, 3]; tt = (float(p[0]), float(p[1]), float(p[2]) - 0.06 * Hh)
         paths.append(ta["shot_sheet"]("_sw%d" % (i + 1), [(tt, 0, 6, Hh * 0.95), (tt, 180, 10, Hh * 0.95)], show, res=340, cols=2))
     ta["rest_pose"]()
-    out["image"] = _tile(paths, os.path.join(ta["SHOTS"], "%s_weights.png" % cls.lower()), 2)
+    try:
+        out["image"] = _tile(paths, os.path.join(ta["SHOTS"], "%s_weights.png" % cls.lower()), 2)
+    except RuntimeError as e:                          # the picture is open somewhere: the weights are done all the same
+        out["image"] = "not written: %s" % e
     return out
 
 
@@ -3229,7 +3239,7 @@ def paint_back(straps, rim_uv, square, obj="PA", width=0.036, margin=6, edge=0.5
     return {"cap_faces": len(cap), "box": [round(x0 / Hh, 3), round(x1 / Hh, 3), round((z0 - zb) / Hh, 3), round((z1 - zb) / Hh, 3)], "suit": [round(float(v), 2) for v in suit[:3]]}
 
 
-def plant_additive(cls, take, unity_cm_per_unit=2.2, gain=1.0):
+def plant_additive(cls, take, unity_cm_per_unit=2.2, gain=1.0, reset=False):
     """A melee swing is an ADDITIVE clip over the stand pose. On the toy its hip / knee turns no longer cancel the
     pelvis' own travel (other leg proportions): measured in Unity, both feet slid 31 cm forward and 12 cm into the
     floor while the hips stood still ('tâm ở hông'). The feet must stand and the hips carry the move: every frame
@@ -3254,8 +3264,27 @@ def plant_additive(cls, take, unity_cm_per_unit=2.2, gain=1.0):
     cur = raw[s_].reshape(c["frames"], nb, 3, 4).astype(float)
     d = np.array(sl["d"], float)[:, :3]
     assert len(d) == c["frames"], (len(d), c["frames"])
-    k = 100.0 / unity_cm_per_unit
-    corr = -gain * np.stack([-d[:, 0] * k, -d[:, 2] * k, d[:, 1] * k], axis=1)      # clip space, per frame
+    if reset:                                         # start again from the clip's first version
+        raw0 = np.fromfile(BASE + ".clips.bin.melee0", dtype="<f4")
+        cur = raw0[s_].reshape(c["frames"], nb, 3, 4).astype(float)
+    if "cal" in sl:
+        # the clip space differs from one character to the next (Pyro: turned Rx-90, 2.2 cm per unit; Medic: not
+        # turned, another origin): the map is FITTED - the same bones' places in Unity (metres, sampled from
+        # cal_clip's first frame) against their places in that clip's first frame here, least squares, affine.
+        bi_ = {b: i for i, b in enumerate(idx["bones"])}
+        cc = next(x for x in idx["clips"] if x["name"].lower() == sl["cal_clip"].lower())
+        f0 = raw[cc["offset"]:cc["offset"] + nb * 12].reshape(nb, 3, 4).astype(float)
+        names = [b for b in sl["cal"] if b in bi_]
+        C = np.array([f0[bi_[b], :, 3] for b in names]); U = np.array([sl["cal"][b] for b in names])
+        A_ = np.hstack([C, np.ones((len(C), 1))])
+        sol, res_, *_ = np.linalg.lstsq(A_, U, rcond=None)          # U = [C 1] @ sol
+        Mx = sol[:3].T                                              # unity = Mx @ clip + t
+        fit = float(np.abs(A_ @ sol - U).max())
+        corr = -gain * (np.linalg.inv(Mx) @ d.T).T
+    else:
+        fit = None
+        k = 100.0 / unity_cm_per_unit
+        corr = -gain * np.stack([-d[:, 0] * k, -d[:, 2] * k, d[:, 1] * k], axis=1)      # clip space, per frame
     cur[:, :, :, 3] += corr[:, None, :]
     raw[s_] = cur.astype("<f4").ravel()
     tmp = BASE + ".clips.bin.tmp"
@@ -3267,4 +3296,173 @@ def plant_additive(cls, take, unity_cm_per_unit=2.2, gain=1.0):
         except OSError:
             import time; time.sleep(0.5)
     acc = lambda a_: round(float(np.linalg.norm(np.diff(a_, 2, axis=0), axis=1).max()), 2)
-    return {"frames": c["frames"], "shift_max_units": round(float(np.linalg.norm(corr, axis=1).max()), 1), "shift_acc": acc(corr)}
+    return {"frames": c["frames"], "shift_max_units": round(float(np.linalg.norm(corr, axis=1).max()), 1), "shift_acc": acc(corr),
+            "calibration_error_m": fit}
+
+
+def tidy_thumb(side="L", r0=3.0, r1=5.5, back=0.25, obj="RBody"):
+    """A thumb's bones may hold the thumb only. (Heavy, select screen: bip_thumb_0_L's weights ran up the edge of the
+    glove to the wrist; when the thumb closed on the gun's handle it dragged the glove's side with it and the thumb
+    read as a flat lobe.) The thumb bones' share of a vertex fades out with its distance from the thumb's own line
+    (thumb_0 -> thumb_1 -> thumb_2 -> tip): all within r0, none beyond r1 (rig units), and none further than `back`
+    x the first bone's length behind the thumb's root; what is taken goes to the hand bone."""
+    ob = bpy.data.objects[obj]; sk = Skin(ob)
+    rest = bpy.app.driver_namespace["rest"]
+    N = {k: np.array(v)[:3, 3] for k, v in rest.items()}
+    names = ["bip_thumb_0_" + side, "bip_thumb_1_" + side, "bip_thumb_2_" + side]
+    pts = [N[n] for n in names]
+    tip = N.get("bip_thumb_2_%s_end" % side)
+    pts.append(tip if tip is not None else pts[-1] + (pts[-1] - pts[-2]))
+    hand = "bip_hand_" + side
+    L0 = float(np.linalg.norm(pts[1] - pts[0]))
+    n = 0; far = 0.0
+    for i in range(sk.n):
+        w = sk.W[i]; s = sum(w.get(k, 0.0) for k in names)
+        if s < 1e-3:
+            continue
+        p = sk.co[i]; best = 1e9
+        for a, b in zip(pts[:-1], pts[1:]):
+            ab = b - a; t = float(np.clip((p - a) @ ab / (ab @ ab), 0.0, 1.0))
+            best = min(best, float(np.linalg.norm(p - (a + t * ab))))
+        ab = pts[1] - pts[0]; t0 = float((p - pts[0]) @ ab / (ab @ ab))
+        f = 1.0 - float(_ss((best - r0) / (r1 - r0)))
+        if t0 < 0:
+            f *= 1.0 - float(_ss(-t0 / back))
+        if f > 0.999:
+            continue
+        give = s * (1 - f)
+        for k in names:
+            if k in w:
+                w[k] *= f
+        w[hand] = w.get(hand, 0.0) + give; n += 1; far = max(far, best)
+    sk.write()
+    md = ob.modifiers.get("Armature") or ob.modifiers.new("Armature", "ARMATURE"); md.object = bpy.data.objects["ToyRig"]
+    return {"changed": n, "farthest": round(far, 1)}
+
+
+def skin_patch(bones, objs=("RBody", "PA"), image=None, hue=(0.03, 0.13), sat_min=0.62, val_min=0.3, skin_sat=0.56):
+    """Meshy painted the tip of Heavy's left thumb in the glove badge's orange. Faces with at least one vertex mostly
+    on `bones` whose own texel is ORANGE (hue inside `hue`, saturation above sat_min, value above val_min) take the
+    texel of the nearest face of the same set that is skin (same hue range, saturation below skin_sat, value above
+    val_min). Decided on RBody (it has the weights) with the image its material really shows (`image`, default: the
+    base-colour image node of RBody's material - Heavy's file holds Image_0 AND Image_0.001); the same face indices
+    are written on every object in `objs` (PA has RBody's topology). UVs only."""
+    ob = bpy.data.objects["RBody"]; me = ob.data; sk = Skin(ob)
+    img = bpy.data.images[image] if image else None
+    if img is None:
+        for mt in me.materials:
+            if mt and mt.use_nodes:
+                for nd in mt.node_tree.nodes:
+                    if nd.type == "BSDF_PRINCIPLED" and nd.inputs["Base Color"].links:
+                        src = nd.inputs["Base Color"].links[0].from_node
+                        if src.type == "TEX_IMAGE" and src.image:
+                            img = src.image
+    W, H = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
+    m = sk.mass(list(bones)) > 0.5
+    uvd = me.uv_layers.active.data
+    good = []; bad = []
+    for p in me.polygons:
+        if not any(m[v] for v in p.vertices):
+            continue
+        uv = np.mean([uvd[l].uv[:] for l in p.loop_indices], 0)
+        c = px[min(H - 1, int(uv[1] % 1.0 * H)), min(W - 1, int(uv[0] % 1.0 * W)), :3]
+        h_, s_, v_ = _hsv(c[None, None, :])
+        h_, s_, v_ = float(h_[0, 0]), float(s_[0, 0]), float(v_[0, 0])
+        rec = (p.index, np.array(p.center[:]), uv, [round(float(x), 2) for x in c])
+        if v_ > val_min and (h_ < hue[1] + 0.03 or h_ > 0.97) and s_ < skin_sat:
+            good.append(rec)
+        elif v_ > val_min and hue[0] <= h_ <= hue[1] and s_ > sat_min:
+            bad.append(rec)
+    if not good or not bad:
+        return {"image": img.name, "bad": len(bad), "good": len(good)}
+    G = np.array([g[1] for g in good])
+    plan = {}
+    for f in bad:
+        k = int(np.argmin(((G - f[1]) ** 2).sum(1))); plan[f[0]] = good[k][2]
+    for name in objs:
+        o = bpy.data.objects[name]; d = o.data.uv_layers.active.data
+        for pi, uv in plan.items():
+            for l in o.data.polygons[pi].loop_indices:
+                d[l].uv = uv
+        o.data.update()
+    return {"image": img.name, "bad": len(bad), "good": len(good), "bad_colour": bad[0][3], "skin_colour": good[0][3]}
+
+
+def orange_to_skin(bones, objs=("RBody", "PA"), image=None):
+    """Heavy's left thumb tip is painted in the glove badge's orange. Works on CLUSTERS, not single faces: the faces
+    of the limb (any vertex on `bones` or their children) are classed by texel colour (centre + corners) as SKIN,
+    ORANGE, DARK or other; connected orange faces form a cluster; a cluster bordered by more skin faces than dark
+    ones is a stain on skin (the badge on the glove is bordered by black and is left alone) and all its faces take
+    the texel of the nearest skin face. Returns the clusters. UVs only, same face indices on every object."""
+    ob = bpy.data.objects["RBody"]; me = ob.data; sk = Skin(ob); rig = bpy.data.objects["ToyRig"]
+    img = bpy.data.images[image] if image else None
+    if img is None:
+        for mt in me.materials:
+            if mt and mt.use_nodes:
+                for nd in mt.node_tree.nodes:
+                    if nd.type == "BSDF_PRINCIPLED" and nd.inputs["Base Color"].links:
+                        src = nd.inputs["Base Color"].links[0].from_node
+                        if src.type == "TEX_IMAGE" and src.image:
+                            img = src.image
+    W, H = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
+    names = []
+    for b in bones:
+        names += _subtree(rig, b)
+    m = sk.mass(names) > 0.3
+    uvd = me.uv_layers.active.data
+
+    def cls_of(c):
+        r, g, b = float(c[0]), float(c[1]), float(c[2])
+        if max(r, g, b) < 0.22:
+            return "dark"
+        if r > 0.45 and b / r < 0.40 and 0.35 < g / r < 0.75:
+            return "orange"
+        if r > 0.45 and 0.40 <= b / r < 0.75 and g / r < 0.8:
+            return "skin"
+        return "other"
+    kind = {}; cen = {}; fuv = {}
+    for p in me.polygons:
+        if not any(m[v] for v in p.vertices):
+            continue
+        uvs = [np.array(uvd[l].uv[:]) for l in p.loop_indices]; uc = np.mean(uvs, 0)
+        votes = [cls_of(px[min(H - 1, int(u[1] % 1.0 * H)), min(W - 1, int(u[0] % 1.0 * W)), :3]) for u in [uc] + [0.5 * (u + uc) for u in uvs]]
+        kind[p.index] = max(set(votes), key=votes.count); cen[p.index] = np.array(p.center[:]); fuv[p.index] = uc
+    edge = {}
+    for p in me.polygons:
+        if p.index in kind:
+            for ek in p.edge_keys:
+                edge.setdefault(ek, []).append(p.index)
+    nbr = {i: set() for i in kind}
+    for fs in edge.values():
+        for a in fs:
+            for b in fs:
+                if a != b:
+                    nbr[a].add(b)
+    seen = set(); clusters = []
+    for i, k in kind.items():
+        if k != "orange" or i in seen:
+            continue
+        st = [i]; seen.add(i); cl = []
+        while st:
+            a = st.pop(); cl.append(a)
+            for b in nbr[a]:
+                if kind[b] == "orange" and b not in seen:
+                    seen.add(b); st.append(b)
+        border = [kind[b] for a in cl for b in nbr[a] if kind[b] != "orange"]
+        clusters.append((cl, border.count("skin"), border.count("dark")))
+    skin = [i for i, k in kind.items() if k == "skin"]
+    S = np.array([cen[i] for i in skin]) if skin else None
+    out = []; plan = {}
+    for cl, ns_, nd_ in clusters:
+        fix = S is not None and ns_ > nd_
+        out.append({"faces": len(cl), "skin_border": ns_, "dark_border": nd_, "fixed": bool(fix), "at": [round(float(v), 1) for v in np.mean([cen[i] for i in cl], 0)]})
+        if fix:
+            for i in cl:
+                plan[i] = fuv[skin[int(np.argmin(((S - cen[i]) ** 2).sum(1)))]]
+    for name in objs:
+        o = bpy.data.objects[name]; d = o.data.uv_layers.active.data
+        for pi, uv in plan.items():
+            for l in o.data.polygons[pi].loop_indices:
+                d[l].uv = uv
+        o.data.update()
+    return {"image": img.name, "clusters": out}

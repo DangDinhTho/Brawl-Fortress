@@ -854,6 +854,18 @@ public class PlayerFPSController : MonoBehaviour
         VerticalInput = UICharacterInputController.instan.joystick.Vertical; //Input.GetAxis("Vertical");
         ///VerticalInput = Input.GetAxis("Vertical");
 
+#if UNITY_EDITOR
+        // Editor test aid: the arrow keys replace the move joystick while one is held (same camera-relative path below)
+        float keyX = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+        float keyY = (Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+        if (keyX != 0 || keyY != 0)
+        {
+            Vector2 key = new Vector2(keyX, keyY).normalized;
+            HorizontalInput = key.x;
+            VerticalInput = key.y;
+        }
+#endif
+
         
         
 
