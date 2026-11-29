@@ -184,6 +184,9 @@ public class HomeManager : MonoBehaviour
         {
             CharacterConfig characterConfig = ConfigManager.GetCharacterConfig(characterPref.tF2Class);
             ItemType itemWeaponDefault = (ItemType)Enum.Parse(typeof(ItemType), characterConfig.defaultWeapon.ToString());
+            // The Spy's menu clips (SelectionMenu_*) are made for the knife, as in the select-character popup; with the
+            // revolver (his defaultWeapon) it hung upside down beside the fist in Home (Tho, 29 Nov 2026: "Cầm dao ở home")
+            if (characterPref.tF2Class == TF2Class.spy) itemWeaponDefault = ConfigManager.classMenuWeapon[TF2Class.spy];
             //remotePlayer.Equipt(characterPref.itemLoadOut[itemWeaponDefault]);
             
             foreach (var loadoutItem in characterPref.itemLoadOut)

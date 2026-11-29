@@ -1132,6 +1132,96 @@ the sharply bent right elbow in the menu pose; the shotgun's texture is nearly b
 `python toy_grip.py engineer` runs both clip steps. After any rebake of the Engineer's clips run it before `BuildNew`.
 
 
+**Engineer v2 (29 Nov 2026 evening, Tho: new concept with a grin and goggles, "làm lại từ bước tạo model").**
+Concept `meshy_api/new_engineer2.png`; Meshy Smart Topology + Meshy 7, 30,000, 15 credits (balance 1,306 -> 1,291); GLB
+`Models Meshy/Meshy_AI_Sunny_Builder_20261129_texture.glb`. Backups of v1: `blend/ToyNEngineer_v1.blend`,
+`export/ToyNEngineerRig.{json,M.json,clips.bin,clips.json,head_clear.json}.v1`, `.clips.bin.v1carry0 / .v1head0`
+(toy_grip's old backups, moved away), prefab `TPS_Engineer_Toy_v1.prefab`.
+- Measure close to v1 (f 1.62 vs 1.67, spine 2.05 vs 2.11) but not equal: rebaked (198 takes, 220 s, gun_scale 2.2).
+- Order: setup -> rig(tube=True) -> bake(stand_post keep_stagger 0.25) -> write M.json -> prep ->
+  `stage_weights(tube=True, neck_colour=True, torso_ids=[11, 2, 25, 28, 14, 16, 27, 31, 10])` (rope coil 11 hung on the
+  glove's arm; the others were rigid already) -> thumb weights -> `bip_hand` both sides (stretched edges 4-11 -> 0-1)
+  -> 13 single flipped faces reversed -> `stage_finish("Engineer", "ToyNEngineer5", tex_kw={"keep_above": 97.5})` ->
+  `flip_folded(RBodyLod, z_min 108, centre (0,0,122))`, `flip_folded(RBody, z_min 122)` -> `ta.export` -> Unity
+  BuildNew -> head / item dump (`export/engineer2_head_dump.json`, the Unity command is the v1 one) ->
+  `toy_grip.head_clear_data("Engineer", <dump>, "SelectionMenu_Idle")` -> `toy_grip.py engineer` -> BuildNew.
+- Tried and dropped: `spatial_weights()` (elbow 4-11 -> 13-22 stretched edges, blend reopened);
+  `orange_to_skin(("bip_head",), dark/red -> yellow, max 25)` for the specks on the hard hat: it repainted the goggle
+  lenses instead (restored from `.blend1`; the export was made before it).
+- Unity: clip check 0.00, 77 clips; pistol and wrench never in the body; shotgun 3 cm standing, up to 12.4 on runs.
+- Left: 2-3 red / dark specks on the front ridge of the hard hat (Meshy's paint; seen from the top-down camera);
+  `SelectionMenu_Anim01` frames 19-21 the wrench still flips through the head (0.86 of its radius, as in v1); in the
+  popup idle the wrench handle lies 10.8 cm into the right shoulder; smoothness not measured (the call timed out).
+
+**Engineer v2, round 2 (Tho, screenshot of the popup from behind: "cờ lê đang bị xuyên qua vai. trong trận khi build
+đồ thì anim ôm hộp dụng cụ, hộp dụng cụ đang bị to quá xuyên qua đầu nhân vật"):**
+- Wrench: the clip lays it from the hand (front of the right shoulder) towards the spine and DOWN, across the back
+  of the neck: 10.8-12 cm into the shoulder. Moving the hand did not help (12 cm). `hand_turn` (new `ref`, `ramp`
+  arguments) turns hand + wrench about the wrist so it points straight back, a little outwards (Engineer clip world:
+  +x left, +y back, +z up; target (-0.2, 0.97, 0.05)): 78 degrees, then 0 cm in the body on the idle and on Anim01 from
+  frame 34 (eased in over 22-34). Part of `toy_grip.engineer()`.
+- Tool box: **the match loads weapons from `Resources/Weapons/<WeaponId>`, and `Weapons/ToolBox.prefab` still had
+  `AlignBones.toyScale` 1** (round 1 of v1 set only `WorkShop/Items/ToolBox.prefab`, which the editor previews use):
+  in a match the box was 1.6 x the size the clips were shrunk for. Both prefabs now 0.5, `engineer_box(k=0.5)`. Even
+  at 0.5 the clips carry it right behind the neck at head height, 12-19 cm into the twice-as-big head: `engineer_box`
+  then moves box + left hand by (18, -2, -14) cm (outwards, up, forward) = onto the left shoulder beside the head, arm
+  by IK, every frame (`shift_hand(..., with_bones=("weapon_bone", "weapon_bone_1"), chain=True)`).
+  Measured in Unity against the meshes (box vertex behind the nearest body vertex's normal, left hand ignored):
+  head 0-1.5 cm on stand / most runs, 4.2 cm on runN / runE; the left forearm that holds it 7-10 cm (the wrist
+  against the box). Tried first: back + down (4, -6, -18): head 4-7.5 cm, box into the back.
+- Left: Anim01 frames 18-23 the wrench still flips through the head (as before).
+
+**Engineer v2, round 4 (Tho: "cờ lê ở popup select character bị đẩy ra ngoài quá rồi. nó có thể xuyên một chút vào
+người cũng được, phải liền mạch với anim trước đó nữa"):** `engineer(wrench_weight=0.45, wrench_ramp=(14, 28))`: 35
+degrees of the 78-degree turn (the wrench lies diagonally over the shoulder, as the clip has it), eased in over the
+same frames as the hand's lowering, i.e. DURING Anim01's swing up from the hip (it ran after the swing before: a wrist
+twist of its own). Anim01's last frame = the idle's frame 0 (checked), so the two join. Preview's torso check: 0 cm on
+the idle (3.4 cm for one frame of the swing); idle clear of the head; Anim01 wrench acceleration 3.16 (bake 2.97);
+frames 18-22 still through the head as before.
+
+**Engineer v2, round 9 (Tho: "Cho hộp đồ trong trận nhỏ hơn khoảng 10%"):** both ToolBox prefabs `toyScale` 0.9,
+`engineer_box(k=0.9, shift=(16, -28, 2))`. The box shrinks about weapon_bone, which lies at its inner end behind the
+neck, so its outer end came IN towards the head (head 3.8-6.7 cm at the old shift 12): 4 cm more outwards puts it back
+at 0-4.8 cm (left arm reaches, short 0.2 cm). Left forearm against the box 6-8 cm as before.
+
+**Engineer v2, round 8 (Tho: "tay trái đang để thẳng quá, cho nó hơi gập nhẹ cho tự nhiên, miệng cũng chưa có mấp máy
+được (nhân vật này không có chớp mắt nên bạn đã quên việc này rồi ư)"):**
+- **I had dropped the mouth shape** because the Engineer has no blink (goggles): `stage_finish(..., shapes_kw=None)`
+  deletes `.shapes.json`, so NO MouthClose either. Every toy character gets MouthClose ("mấp máy", guide 15c / memory
+  mouth-half-close) whether or not it blinks: `shapes_kw={"insert": 20, "blink": False, "jaw_rise": 0.012}` (mouth gap
+  4.2 units; island 20 = upper teeth, island 15 = lower teeth, rising with the jaw). Checked in Unity with
+  `PreviewMouth` 0 / 50 / 100: the gap narrows, no specks. Texture `ToyNEngineer6`; LOD `flip_folded` redone after.
+  (Soldier v2 has the same gap: shapes_kw None. Do its MouthClose when the Soldier is redone.)
+- Left arm: `engineer(left_bend=(0, 1.5, 3))`: the free left hand 1.5 cm up and 3 cm forward, elbow behind (pole), on
+  the idle and eased in on Anim01 from 30-45 %: elbow 180 -> 150 degrees (4 / 7 cm gave 134: too bent).
+
+**Engineer v2, rounds 6-7 (Tho: "tay bị gập quá rồi, cờ lê cũng kê ra ngoài cánh rồi" -> tried hand forward + wrench
+upright: rejected, "Không đúng ý tôi rồi, dùng lại anim cũ đi, cờ lê vẫn để chéo ra phía sau gáy, chỉ cần nhấc lên một
+chút cho khỏi đâm xuyên quá sâu vào thân"):** final `engineer()` defaults: hand lowered 14 cm as before,
+`wrench_weight` 0.3 (23 of the 78 degrees towards straight back: the clip's diagonal behind the nape stays) +
+`wrench_lift` 10 (new: the wrench's far end raised 10 degrees about the wrist in its own vertical plane), both eased
+in over Anim01 frames 14-28. Mesh check on the idle: collar 7.0, upper arm 4.6 cm (clip as baked: 10.8-12), clear of
+the head. Measured and dropped: lift 16 = collar 9.2 / upper arm 8.0 (turning about the wrist pushes the handle's
+butt down into the shoulder); lift 8 with no sideways turn = collar 7.6 and head 5.8; raising the hand 4-6 cm =
+collar 8.4. Lesson: when Tho asks for "a little", keep the clip's pose and change one thing by a few degrees.
+
+**Engineer v2, round 5 (Tho: "xuyên hơi nhiều vào vai rồi"):** Preview's torso check said 0 cm at 35 degrees but the
+mesh check (wrench vertex behind the nearest body vertex's normal, right hand ignored) gave collar 8.1 / upper arm 6.3
+cm: Preview's torso proxy misses the shoulder. 48 degrees: 4.1 / 6.0; **61 degrees (`wrench_weight` 0.78, now the
+default): collar 2.3, upper arm 3.0, forearm 3.4 cm** (light contact, as Tho allowed). Judge shoulder contact with the
+mesh check, not with Preview's "gun in torso".
+
+**Engineer v2, round 3 (Tho: "Hộp đồ nhỏ quá rồi, cho to gấp đôi, và tay ôm hộp đồ đang bị chếch ra sau quá"):**
+- Both ToolBox prefabs `toyScale` 1.0 (2 x 0.5); `engineer_box(k=1.0, shift=(12, -28, 2))`: no shrink, box + left hand
+  moved out 12, DOWN 28, forward 2 cm. The left hand is now 8.5 cm behind the shoulder, as in the original clip (round
+  2: ~22 cm behind). Head 0-5 cm on all carry clips, left forearm 7-10 cm against the box.
+- The box (about 0.9 x 0.7 x 1.0 m at this size) hangs INWARD from the hand (the hand holds its end, the handle is on
+  top) and the toy head is wider than the shoulders, so the box can only clear the head below / behind it. Measured:
+  hand further forward (10, -30, 18): forearm no longer back but head 4-12 cm; (12, -26, 10): same trend; outwards
+  more than ~12 cm: the arm cannot reach (short 4-19 cm). Turning the box lengthwise onto the shoulder was not tried.
+  Measuring tool: `/tmp/armang.py`-style script (upper arm / forearm direction in the body frame, hand and box
+  relative to the shoulder) + the Unity head / body depth command (in the session transcript).
+
 ### 16.14 Sniper redone one at a time (29 Nov 2026, waiting for Tho)
 
 The night-run Sniper's weights were already sound (`stretch_check`: 0 / 2 / 0 / 0 edges, no body bone above the neck,
@@ -1187,3 +1277,162 @@ and reads `.clips.bin.back0` (made after the two hand moves: delete it if their 
 Bug met on the way: the helper listing "the bones below X" also returned X, so X was turned twice; the head got twice
 its counter-turn and looked at the floor. After any spine change look at the face's pitch from the side, not only at
 the back's line.
+
+### 16.15 Soldier redone one at a time (29 Nov 2026, waiting for Tho)
+
+Popup weapon = RocketLauncher (Primary), `weaponScale` 2. The menu clips are named `selectionMenu_Idle` and
+`selectionMenu_Anim0l` (letter l, not 01). Order run: Blender spot fixes -> `stage_finish("Soldier", "ToyNSoldier4",
+shapes_kw=None, tex_kw={"keep_above": 98.5})` -> `python toy_grip.py soldier` (= `soldier()` + `soldier_launcher()`)
+-> `BuildNew("Soldier")`. Notes in `fix_args["round2"]` of `blend/ToyNSoldier.blend`; clip unit 1.519 cm
+(`export/ToyNSoldierRig.head_clear.json` holds only the unit).
+
+| Seen | Real cause | Fix |
+|---|---|---|
+| In EVERY in-match PRIMARY clip (stand, 8 runs, jumps) the launcher on the shoulder lies 11-18 cm inside the helmet (measured; in the pictures the helmet simply overlaps the tube) | head twice as wide, launcher twice as thick | `toy_grip.soldier_launcher(right=24, back=12)`: both hands + the launcher moved 24 cm out over the shoulder and 12 cm towards the body (the left arm is nearly straight in the clip: without "back" it cannot reach), arms by IK, same on every frame. Now 0 cm on stand / S / jumps, up to 1.6 cm on a few run frames. Originals `.clips.bin.gun0` |
+| Popup idle: the launcher's bell 22 cm BELOW the floor (Preview log: `min y -0.22`) | the launcher stands on the floor beside him; at scale 2 it is too long for the hand's height | `shift_hand(..., "R", (4, 22, 6), with_bones=<gun>, pole=(0.6, -1, 0))`: the hand holds it 22 cm higher; `min y 0.01` |
+| Popup idle: the left arm sticks out stiffly 28 degrees | the clip (wide TF2 body) | `shift_hand(..., "L", (-15, -3, 2), chain=True)`; on `Anim0l` the same at its start and end only (windows), `chain=True` = on top of the clip as it is now |
+| `Anim0l`: launcher 4-8 cm in the helmet for the first 25 frames | as above | `shift_hand(..., "R", (12, 0, 0), window=(-2, -1, 0.13, 0.22), chain=True)` |
+| Blue team: a red patch inside the back of the collar | 29 faces of the collar's inside weighted to the head = kept | `keep_above=98.5` |
+| Black triangles: back of the collar, right hand, sleeve | single faces wound the wrong way | 12 faces (area >= 0.3, not doubled) + 4 on the right hand reversed |
+| 16 stretched edges on stand_MELEE at the left thumb | thumb fused to the index finger | left thumb weights -> `bip_hand_L` (16 -> 6) |
+| Small black flecks on the coat | Meshy's paint | `orange_to_skin(("bip_spine_0",), is_stain=dark, is_base=red, max_faces=30)`: 36 clusters. Side effect: a repainted cluster is ONE flat colour; one on the back now reads as a slightly darker triangle |
+
+Tried and dropped: `mirror_shoulder("R")` + `spatial_weights` + `soften_seams` + `clamp_arm` (the Scout's sequence) for
+the 31 stretched edges at the left armpit / flank on stand_PRIMARY: 31 -> 136 -> 24 -> 35, no gain; the blend was
+reopened and the weights left as baked (25 after the thumb fix). They are where the strap crosses the flank.
+
+Left as it is: the strap's top on the right shoulder is only painted (dark dashes) and ends in mid-air on the back;
+a black Y-shaped crease on the back of the right hand (not a flipped face, not paint: a deep fold between the
+fingers); the darker flat triangle on the back; a red speck on the back of the helmet; `Anim0l` still passes the
+launcher through the helmet's edge at two moments (frame 24: 6 cm, frame 116: 13 cm); stand_MELEE / stand_PRIMARY lean
+forward as the clips do (not asked); shotgun 5 cm in the belly on stand_SECONDARY; attack clips' foot slide not
+measured. Not seen in a real match / popup.
+
+**Soldier v2 (29 Nov 2026 evening, Tho: new concept, only the face changed; "làm lại từ bước tạo model ... các
+animation cũ có thể sử dụng được nếu gắn xương đúng").** Concept `meshy_api/new_soldier2.png` (padded square, from
+Tho's webp). Meshy: Smart Topology + Meshy 7, 30,000, 2K, Tư thế toggle off, 15 credits (balance 1,321 -> 1,306); GLB
+`Models Meshy/Meshy_AI_Red_Helmet_Soldier_20261129_texture.glb`. Backups of v1: `blend/ToyNSoldier_v1.blend`,
+`export/ToyNSoldierRig.{json,M.json,clips.bin,clips.json}.v1`, `.clips.bin.v1gun0 / .v1hand0` (toy_grip's old
+backups: MUST be moved away before `toy_grip.py soldier`, else it rebuilds the clips from the old model's bake),
+prefab `TPS_Soldier_Toy_v1.prefab`.
+- **The old clips could NOT be reused**: the same body, but the bigger head moves the measured neck down: shoulders
+  5.8 cm lower (z 87.4 vs 93.2), width factor f 1.36 vs 1.46, spine 1.91 vs 2.16. Old bones would sit 6 cm above the
+  real shoulders. Rebaked (110 takes, ~2 min, `bake(stand_post=stand_post(rest, keep_stagger=0.25))`, gun_scale by the
+  rule = 1.9), then `toy_grip.py soldier` on the new bake. **Before `prep`, write the new M to `.M.json`** (prep reads
+  the file if it exists = the old model's measure).
+- Order: `new_file` -> `setup` -> `rig` -> bake -> write M.json -> `prep` -> `stage_weights(mirror_arm="R")` ->
+  `spatial_weights()` (the strap tore into rags at the left flank when the arms hold the launcher: stretched edges
+  84 -> 43) -> 7 single flipped faces reversed on RBody + PA -> `orange_to_skin(("bip_spine_0",), dark -> red, max 30)`
+  -> `stage_finish("Soldier", "ToyNSoldier7", tex_kw={"keep_above": 101.5, "cloth_value": 0.1})` (the collar's
+  head-weighted inside now reaches z 101; skin starts at 91) -> `toy_grip.py soldier` -> `BuildNew`.
+- Unity: clip check 0.00, 50 clips, launcher never in the body, shotgun 5.4-5.7 cm in the belly standing (8-10 running).
+  Popup idle bell at the floor (min y 0.00); `Anim0l` at 0.88 bell 8 cm under the floor. Smoothness median 1.0.
+- Left: 3 tiny red / dark specks on the back of the blue coat (Meshy paint inside cloth faces; `cloth_value` 0.1 did
+  not take them); the shovel raised by the helmet on stand_MELEE (not measured); not seen in Play mode.
+
+### 16.16 Spy redone one at a time (29 Nov 2026, waiting for Tho)
+
+Popup weapon = Knife (classMenuWeapon Mele); in match Revolver (SECONDARY, default) and Knife (MELE); `weaponScale` 2.5.
+Menu clips `SelectionMenu_Idle` / `SelectionMenu_Anim01`. Order run: Blender spot fixes (below) -> `stage_finish("Spy",
+"ToyNSpy10", shapes_kw=<fix_args shapes>, tex_kw=<fix_args tex_kw>)` -> `BuildNew("Spy")`. No clip changes (no item in
+the head: knife, revolver measured 0). Notes in `fix_args["round2"]` of `blend/ToyNSpy.blend`.
+
+**Preview trap (affects every character):** `ToyCharacterBuilder.PreviewShowcase` is false by default, and then
+`Preview` draws the MATCH mesh (ToyBodyLod, no blend shapes). The popup / Home show the SHOWCASE mesh (ToyBody, 4x the
+triangles, Blink / MouthClose). Set `PreviewShowcase = true` (and back to false) for every popup / blink picture; I had
+judged the popup on the match mesh, and `PreviewBlink` "did nothing" because the match mesh has no shapes.
+
+| Seen | Real cause | Fix |
+|---|---|---|
+| A grey-blue blotch on the mask's right cheek (both teams), then a few grey scribbles left beside it | Meshy's paint | `orange_to_skin(("bip_head",), is_stain=<grey: max 0.28-0.65, b >= 0.9 r>, is_base=<mask red>, max_faces=80)` (22 faces), then the scribbles by hand in the box x 6..14, z 108..121, y > -16 (16 faces, b > 0.6 r). **The cigar sits in that box**: a looser test (any non-skin colour) painted the cigar mask red; the blend was reopened |
+| Blink: the mask's rim under the eyes pulled up into a ragged edge across the nose | squashing the eye onto its MIDDLE line moves the mask's rim (just under the painted eye) | new `face_shapes(blink_line="bottom")`: the upper lid comes down to the eye's lower edge, nothing below it moves; `blink_squash` 0.85 |
+| 54-62 stretched edges at the right hand (all clips) | thumbs fused to the index finger | thumb weights -> `bip_hand` both sides (54 -> 16, melee / menu 0) |
+| Black slit on the back / sleeves (match mesh) | single flipped faces | 15 faces (area >= 0.3, not doubled) reversed on RBody + PA |
+
+Tried and dropped (blink): `blink_fixed_colour="mask"` (new: mask-coloured vertices never move) with the middle line ->
+the skin between eye and rim stretched into streaks; with `blink_reach` 1.4 / 1.7 or the eye box raised to z 130 -> the
+mask's TOP rim dragged down in spikes. The option stays in `face_shapes`, unused.
+
+Left as it is: at 100 % blink two faint darker bars above each closed eye (the skin above the eye stretched over the
+lash line; at 50 % it is clean); `MouthClose` is empty ("no white found": closed lips round a cigar, nothing to move);
+the revolver's ivory grip shows under the fist (it is the item's design); attack clips' foot slide not measured; the
+bent run seen from the match camera shows the face more than the top of the head (clip lean, not asked). Not seen in a
+real match / popup.
+
+**Spy, round 2 (Tho: "Animation cầm dao cả màn home và trong gameplay đang bị vẹo quá, tay không nắm đúng con dao"):**
+the knife's pose in the hand bone's frame is exactly the old character's (measured: same rotation per clip), but the
+toy fist is wider and sits elsewhere round the hand bone, and the knife is scaled 2.5 x about `weapon_bone`, which is
+in the lower third of the handle: the handle lay along the outside of the fingers, the blade at an odd angle.
+New `toy_grip.knife_grip` (`python toy_grip.py spy`): per frame, in the hand's frame, the knife is turned the least
+way that lays its blade axis (weapon_bone +y) along the fist's tunnel (little finger's knuckle -> index finger's: the
+blade leaves on the thumb side, a forward grip) and moved so the middle of the handle (y -6.4 .. 12, clip units) is at
+the mean of the circles through each finger's three joints. Turns: 39 deg on stand / jumps, 34 on runs, 20 on the
+menu clips; weapon acceleration unchanged. Only stand / runs / jumps of MELEE and the two `SelectionMenu_*` clips:
+the additive arm / body layers must not be touched (their weapon_bone is a difference: trying it threw the knife
+about, acceleration 42 -> 145), nor the unused MELEE_ALLCLASS / Melee_*Swing takes of the bake. Originals
+`.clips.bin.knife0`. Unit and knife sample points: `export/ToyNSpyRig.head_clear.json` (from `spy_knife_dump.json`).
+Home: `HomeManager` equips `defaultWeapon` (the revolver) but the popup switches to the knife on the same character and
+the same `SelectionMenu_*` clips, so both are fixed by this. The handle (24 cm at scale 2.5) is still longer than the
+fist (9 cm): its end shows below the little finger, as a butterfly knife's does.
+
+**Spy, round 3 (Tho: "làm ngón tay nắm cho cẩn thận, đang méo mó, móp méo quá"):** the right hand of the mesh is an
+OPEN hand with separate gloved fingers; the clips curl the toy finger bones only a little (and the toy finger joints,
+placed by ratio, do not lie in the mesh fingers: the palm of the mesh faces hand-local (0.91, -0.34, -0.25), the bones
+curl elsewhere), so the knife sat in a half-open hand with lumpy, dented fingers. Done as for the Pyro / Demoman:
+- the four right fingers ROLLED into a fist round a cylinder in the mesh (per finger: axis from its own vertices (PCA),
+  the index takes the middle finger's, roll from 0.8 past its base, radius 1.3 + finger radius, at most 2.8 rad,
+  the cross-sections turn rigidly so nothing shears); thumb (its weights taken from `ToyNSpy_night.blend`, they had
+  been merged into the hand) turned 48 deg about `bip_thumb_0` onto the curled index finger, faded by distance and
+  weight; 3 x `smooth_vert` 0.3 over fingers + thumb; ALL right finger weights -> `bip_hand_R` (rigid fist, no finger
+  animation on that hand). Parameters and the fist's cavity (middle, axis index -> little finger, hand frame) in
+  `fix_args["fist_R"]` / `["round3"]`. The hand frame of the Blender rest = the clip's hand frame (checked: same joints).
+  Palm direction trap: the fingers' tiny rest bow pointed the OTHER way; the right side is the one the clip's finger
+  bones curl to (check a top view: the finger tips must come back under the palm).
+- `toy_grip.spy()` now puts the knife's handle middle at that cavity and its blade along the cavity axis
+  (`knife_grip(fist_centre=, fist_axis=)`), and also the REVOLVER (stand / runs / jumps SECONDARY: grip axis bottom ->
+  frame along the cavity, the upper half of the grip in the fist; `handle_point`; turns 20-31 deg). Revolver points
+  measured in `export/spy_revolver_pts.json`.
+Seen and not fixed: HOME equips the revolver (`defaultWeapon`) on the same `SelectionMenu_*` clips, which are made for
+the knife: the revolver hangs upside down beside the fist there (it did before as well).
+
+**Spy, round 4 (Tho: "Cầm dao ở home và sửa anim cầm dao ở popup select character và home cho tay cầm tự nhiên
+hơn, sửa cho nhân vật đỡ bị ngả về phía trước, sửa chân bị xuyên vào nhau"):**
+- Home: `HomeManager.CreateCharacter` now gives the Spy `ConfigManager.classMenuWeapon[spy]` (the knife) instead of his
+  `defaultWeapon` (revolver). Spy only; the other classes keep their defaultWeapon in Home.
+- Menu clips (`SelectionMenu_Idle`, `_Anim01`), all inside `toy_grip.spy()` AFTER `knife_grip` (which rewrites its
+  takes from `.knife0`), new helpers working on the clip as it is:
+  - `tilt_upper(cls, takes, back_deg=7, left_deg=4, head_keep=0.5)`: spine_0 and everything above leaned back / to
+    the left about spine_0 (clip world: +x left, -y up, -z forward); head moved 6 back, 3.5 left. The side view of the
+    toy leaned forward although the bones were nearly upright: the big head sits in front of its bone.
+  - `legs_apart(cls, takes, extra=9)`: feet 4.5 units out each, legs by IK (knees 11.8 -> 19.5 apart, feet 9.5 ->
+    16.7): the fat thighs no longer go through each other.
+  - right hand (Idle): `shift_hand(..., (-14, 2, 6), pole=(0.3, -1, -0.5))` = arm closer to the body, elbow bent; then
+    `hand_turn(..., target=forward and a little down, max_bend=35)`: the blade turned to point forward, split into a
+    twist about the forearm (64 deg, hidden by the cuff) and a wrist bend capped at 35 deg (the full 95 deg turn looked
+    like a broken wrist; the blade now 30 deg off the target, pointing forward).
+- Only the menu clips; in-match stand / run poses unchanged. `Anim01`'s right hand still starts where the clip had it.
+
+**Spy, round 5 (Tho: "tay cầm dao đang bị gập quá, chân hơi bị vòng kiềng"):** the round-4 legs had their knees 3.3 cm
+OUTSIDE the hip -> foot line (the IK pole had 0.3 outwards) = bow legs; the arm was folded to 114 deg (clip: 167).
+`legs_apart` now bends the knees towards clip-world forward only (`pole_out` 0): knees on the hip -> foot line
+sideways (0.0), 3 units forward; feet 8 units further apart. Hand shift reduced to (-7, 1, 3): elbow 131 deg; wrist
+bend capped at 18 deg (twist 78 deg about the forearm, hidden by the cuff). Measure after any leg / arm change: the
+knee's offset from the hip -> foot line (side and forward) and the elbow angle, against the original clip.
+
+**Spy, round 6 (Tho: "lỗi tay bị gập ở anim spy_qc_skeleton|SelectionMenu_Idle"):** the cause was in the OLD clip:
+the right wrist is cocked 72 deg against the forearm on `SelectionMenu_Idle` (38 on `_Anim01`, 72 on stand_MELEE);
+the round-4 `hand_turn` (capped bend towards a target) still left it at 64. Measure a wrist as the angle between the
+forearm (lowerArm -> hand) and the hand's own y axis (rest = 7 deg for the right hand, 173 for the left, whose axis is
+mirrored). New `toy_grip.wrist_pose(cls, takes, side, max_bend=20, target=...)`: per frame the hand (fingers, item) is
+swung about the wrist down to 20 deg past the rest offset, then one twist about the forearm per take (from frame 0)
+turns the blade as near the target as a twist can. Now 26.9 deg on both menu clips (rest 6.9 + 20); Idle blade 23 deg
+off forward-down, Anim01 72 deg off (a twist cannot reach it there: the knife lies across in front of the thigh).
+Weapon acceleration 0.04 / 0.18. In-match stand_MELEE / runs keep the clip's 72 deg wrist (not asked).
+
+**Spy, round 7 (Tho: "anim cầm súng trong trận đang chĩa súng chếch lên, không đúng hướng bắn"):** my round-3 revolver
+fit turned the GUN 20-31 deg to lay its grip along the rigid fist's tunnel, and that tipped the barrel up. New
+`knife_grip(..., turn_hand=True)` (used for the revolver): the gun keeps the clip's turn exactly (aim unchanged: barrel
+elevation 1.9 deg on stand, -0.4 on runN, same as the original clip) and the HAND (with its fingers, not the weapon
+bones) is turned about the wrist so the tunnel lies along the grip; then the gun is moved so the grip point is in the
+moved fist. Side effect: the wrist is straighter (stand 42 -> 28 deg, runN 53 -> 31). Rule: for anything that aims,
+never turn the item to fit the hand; turn the hand. Check the barrel direction in the clip after every grip change.

@@ -1145,7 +1145,7 @@ def _ss(t):
     t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 
 
-def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018, eye_islands=(), blink_reach=1.6, jaw_rise=None, teeth_back=0.012, mouth_box=None, blink_main=False, blink=True, blink_only=()):
+def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, blink_squash=0.96, write=True, lip_over=0.018, eye_islands=(), blink_reach=1.6, jaw_rise=None, teeth_back=0.012, mouth_box=None, blink_main=False, blink=True, blink_only=(), blink_fixed_colour=None, blink_line="mid"):
     """Blink and MouthClose for ToyBody (RBody's vertex order), as {shape: {vertex: delta}} in RBody's space; kept in
     driver_namespace['shapes'] and export/ToyN<Class>Rig.shapes.json for toy_auto.export.
     Blink: the eye is PAINTED on the face: the face's vertices round it are squashed onto the eye's middle line so
@@ -1231,6 +1231,16 @@ def face_shapes(insert, eye_box=None, brow_islands=(), close=1.0, chin=0.05, bli
             m &= np.isin(sk.iid, tuple(blink_only))
         if blink_main:                           # glasses / goggles before the eye stay where they are (Medic)
             m &= sk.iid == sk.main
+        if blink_fixed_colour == "mask":         # Spy: the knitted mask round the eye opening must not move (its rim was
+            # pulled up into a ragged edge across the bridge of the nose). Mask = saturated dark red in the texture.
+            m &= ~((col[:, 0] > 0.15) & (col[:, 1] < 0.5 * col[:, 0]) & (col[:, 2] < 0.6 * col[:, 0]) & (col.max(1) < 0.55))
+        if blink_line == "bottom":               # the upper lid comes down to the eye's lower edge; nothing below it moves
+            # (Spy: the mask's rim sits just under the painted eyes; squashing onto the middle line pulled the rim up into
+            # a ragged edge, and holding the rim still stretched the skin between into streaks)
+            zt = z0 + 0.12 * (z1 - z0)
+            m &= Z > zt
+            d[m, 2] = ((zt - Z) * blink_squash * (1 - _ss((rho - 1.0) / (blink_reach - 1.0))))[m]
+            continue
         d[m, 2] = ((zc - Z) * blink_squash * (1 - _ss((rho - 1.0) / (blink_reach - 1.0))))[m]
     if boxes and brow.any():
         d[brow, 2] = -0.008 * Hh
