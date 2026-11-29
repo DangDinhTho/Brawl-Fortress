@@ -1330,6 +1330,52 @@ prefab `TPS_Soldier_Toy_v1.prefab`.
 - Left: 3 tiny red / dark specks on the back of the blue coat (Meshy paint inside cloth faces; `cloth_value` 0.1 did
   not take them); the shovel raised by the helmet on stand_MELEE (not measured); not seen in Play mode.
 
+**Soldier v4 (29 Nov 2026 night; Tho sent a grinning concept, then replaced it before it was finished with a frowning
+one, `images/40.webp` -> `meshy_api/new_soldier4.png`).** GLB `Meshy_AI_Grumpy_Red_Soldier_20261129_texture.glb`
+(15 credits; the grinning v3 GLB `Meshy_AI_Grinning_Toy_Soldier_20261129_texture.glb` and `blend/ToyNSoldier_v3grin.blend`
+are kept, unused). v2 backups: `blend/ToyNSoldier_v2.blend`, `export/*.v2`, `.clips.bin.v2gun0 / .v2hand0`.
+- Measure: f 1.40, spine 1.82, height 128.9 -> rebaked (gun_scale 1.9).
+- Weights: `stage_weights(mirror_arm="R")` -> `spatial_weights()` (left flank strap) -> **`soften_seams(bone="bip_head",
+  rings=2, iters=6)`** (the throat under the chin tore when the head turns: red collar texture smeared under the chin;
+  117 -> 34 stretched edges) -> thumb weights -> `bip_hand` -> head weight 1.0 only for NON-red vertices above z 95
+  with y < 6 (forcing every vertex there tore the back of the collar, which rises to z 98) -> 0-1 stretched edges on
+  all clips. Dropped: `neck_colour` + `neck_band=(85.5, 91)` (worse: 15.5 at the collar front).
+- **MouthClose for a painted closed mouth** (no teeth island, so `face_shapes` cannot: it needs teeth or white paint):
+  written by hand into `.shapes.json` (chin + lower lip up 1.3 units, fading to 0 at the lips' line z 104 and from the
+  chin bottom z 88, lower lip 0.5 forward round z 102, |x| < 7 fading out to 12; empty Blink), then exported with
+  make_lod / fix_stretched_uv(LOD) / team_textures / ta.export by hand: `stage_finish(shapes_kw=None)` would DELETE the
+  shapes file. Checked in Unity with `PreviewMouth` 0 / 50 / 100. Texture `ToyNSoldier8` (`keep_above` 91,
+  `cloth_value` 0.1).
+- Clips: `toy_grip.soldier()` now raises the popup idle's hand 27 cm (was 22: the launcher's bell went 4 cm under the
+  floor) and Anim0l's end `anim_raise` 34 cm from 70 % (was 22 cm from 80 %: 5-25 cm under the floor at 0.80-0.92).
+- Unity: clip check 0.00, launcher never in the body, shotgun 3.8-4.9 cm standing, 8-9.7 running; popup bell on the
+  floor (Anim0l 0.85: -3 cm). Left: Meshy's crumpled folds at the corners of the mouth render as small dark / white
+  flecks in close-up; the face paint is pale grey (stubble) under the toon shader.
+- Round 2 (Tho, popup screenshot: "Phần thân bên trái đang bị hóp vào"): flank vertices well below the armpit (z ~67,
+  shoulder joint z 85) carried 40-50 % upper-arm weight (after spatial_weights / mirror); `soldier()` pulls the popup's
+  left hand in, so the flank went 5.2 cm in (measured: posed position against where spine_2 alone would carry it).
+  The arm chain's share of torso vertices is cut by (1 - ss((z - 70) / 10)) x (1 - ss((|x| - 15) / 6)) for z < 82,
+  both sides, and given to the nearest spine bone: flank 3.1 cm, stretched edges 0-2. A hard x cut (|x| < 18.3) tore a
+  seam of 24 units: keep the fade in x. LOD remade, mesh exported (texture unchanged).
+- Round 3 (Tho: "Sửa cả tay nữa, tay trái đang gập vào như hóp"): `soldier(left_in=(-7, -4, 1))` (was (-15, -3, 2),
+  made for v1's arm that stuck out 28 degrees): on the v4 body the hand was pulled 15 cm in and the elbow folded to 134
+  degrees. Now the hand comes 7 cm in and 4 cm down: elbow 157, upper arm 20 / forearm 31 degrees from vertical (clip
+  as baked: 152 / 25 / 43). Same values on Anim0l's start and end windows.
+- Round 4 (Tho: "Da mặt nhân vật đang bị trắng quá, sửa da mặt như da bàn tay"): Meshy painted the face greyer than
+  the hands (skin median 0.643 / 0.549 / 0.478 against the hands' 0.788 / 0.557 / 0.455). In the SOURCE texture
+  (Image_0; the original is kept as packed image `Image_0_orig`), every texel of the head skin (faces with head weight
+  > 0.9 below z 112, rasterised from their UVs; texel max > 0.36 and r >= b, so the helmet and straps stay) is
+  multiplied per channel by hand / face median (1.225, 1.015, 0.952): the stubble and wrinkle detail stays, only the
+  tone moves. Then `team_textures("Soldier", "ToyNSoldier10", keep_above=91, cloth_value=0.1)` + `ta.export`
+  (shapes kept). The first pass took only the front half (y < 4) and left the nape grey: do the whole head skin.
+- Round 5 (Tho: "Cho râu màu đậm, nhìn rõ hơn"): Image_0 rebuilt from `Image_0_orig` (skin gain as round 4), then the
+  stubble = head-skin texels below z 106 (fade 103-106) with low saturation (the lower face is sat ~0.2, the skin above
+  ~0.4): factor s = clip((0.36 - sat) / 0.12), darkened by 0.40 s + 0.22 s x dots (dots = how much a texel is darker
+  than the lower face's median value, up to 0.08): mean 33 %, max 62 %. Lips and nose (sat > 0.36) untouched.
+  Texture `ToyNSoldier11`. Reads as a dark short beard: Tho "Đậm quá rồi, nhẹ thôi" -> 0.18 s + 0.12 s x dots (mean
+  15 %, max 30 %), texture `ToyNSoldier12` -> "nhạt hơn nữa, khoảng 6-8 % thôi" -> 0.083 s + 0.055 s x dots (mean 7 %
+  over the region, 8.8 % on the stubble itself, max 14 %), texture `ToyNSoldier13` (current).
+
 ### 16.16 Spy redone one at a time (29 Nov 2026, waiting for Tho)
 
 Popup weapon = Knife (classMenuWeapon Mele); in match Revolver (SECONDARY, default) and Knife (MELE); `weaponScale` 2.5.

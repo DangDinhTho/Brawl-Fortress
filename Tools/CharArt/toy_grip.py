@@ -844,7 +844,7 @@ def straighten_back(cls, takes, steps=(("bip_spine_2", 6.0), ("bip_spine_3", 6.0
     return out
 
 
-def soldier(raise_r=(4.0, 22.0, 6.0), left_in=(-15.0, -3.0, 2.0), pole_r=(0.6, -1.0, 0.0)):
+def soldier(raise_r=(4.0, 27.0, 6.0), left_in=(-7.0, -4.0, 1.0), pole_r=(0.6, -1.0, 0.0), anim_raise=(4.0, 34.0, 6.0)):
     """The Soldier's select-character clips (popup weapon: RocketLauncher, weaponScale 2).
     Idle: the launcher stands on the floor beside him and, twice as long as the clip expects, its bell went 22 cm BELOW
     the floor: the right hand (with the launcher) is raised by raise_r. The left arm stuck out stiffly at 28 degrees:
@@ -853,7 +853,7 @@ def soldier(raise_r=(4.0, 22.0, 6.0), left_in=(-15.0, -3.0, 2.0), pole_r=(0.6, -
     gun = ("weapon_bone", "weapon_bone_1", "weapon_bone_2", "weapon_bone_3")
     out = {"idle_R": shift_hand("Soldier", "selectionMenu_Idle", "R", raise_r, window=None, with_bones=gun, pole=pole_r)}
     out["idle_L"] = shift_hand("Soldier", "selectionMenu_Idle", "L", left_in, window=None, chain=True)
-    out["anim_R"] = shift_hand("Soldier", "selectionMenu_Anim0l", "R", raise_r, window=(0.80, 0.90, 2.0, 3.0), with_bones=gun, pole=pole_r)
+    out["anim_R"] = shift_hand("Soldier", "selectionMenu_Anim0l", "R", anim_raise, window=(0.70, 0.80, 2.0, 3.0), with_bones=gun, pole=pole_r)
     out["anim_L_end"] = shift_hand("Soldier", "selectionMenu_Anim0l", "L", left_in, window=(0.84, 0.93, 2.0, 3.0), chain=True)
     out["anim_L_start"] = shift_hand("Soldier", "selectionMenu_Anim0l", "L", left_in, window=(-2.0, -1.0, 0.07, 0.13), chain=True)
     # the clip opens with the launcher on the shoulder, 4-8 cm inside the helmet for its first 25 frames
