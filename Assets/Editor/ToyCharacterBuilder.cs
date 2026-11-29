@@ -31,13 +31,48 @@ public static class ToyCharacterBuilder
             "TPS_Heavy_Toy", new[] { "ToyHands" }));
     }
 
-    const string SwitchMenu = "Tools/Characters/Use Toy Characters In Play Mode";
+    // The toy characters are final (29 Nov 2026): the game always loads them through Resources/ToyCharacterSet. This
+    // switch shows the OLD characters in the editor's Play mode, for comparison only; builds never use it.
+    const string SwitchMenu = "Tools/Characters/Use Old Characters In Play Mode";
 
     [MenuItem(SwitchMenu)]
-    static void ToggleSwitch() { EditorPrefs.SetBool(ToyCharacters.EditorSwitch, !EditorPrefs.GetBool(ToyCharacters.EditorSwitch, false)); }
+    static void ToggleSwitch() { EditorPrefs.SetBool(ToyCharacters.OldCharactersSwitch, !EditorPrefs.GetBool(ToyCharacters.OldCharactersSwitch, false)); }
 
     [MenuItem(SwitchMenu, true)]
-    static bool ToggleSwitchValidate() { Menu.SetChecked(SwitchMenu, EditorPrefs.GetBool(ToyCharacters.EditorSwitch, false)); return true; }
+    static bool ToggleSwitchValidate() { Menu.SetChecked(SwitchMenu, EditorPrefs.GetBool(ToyCharacters.OldCharactersSwitch, false)); return true; }
+
+    public const string ToyCharacterSetPath = "Assets/Resources/ToyCharacterSet.asset";
+
+    /// <summary>Points Resources/ToyCharacterSet at Assets/Art/Characters/ToyDemo/TPS_&lt;Class&gt;_Toy.prefab for the 9
+    /// classes (creates the asset if missing). Run after adding a toy character; rebuilding a prefab in place keeps its GUID.</summary>
+    [MenuItem("Tools/Characters/Update Toy Character Set")]
+    public static string UpdateToyCharacterSet()
+    {
+        if (!Application.dataPath.Contains("Brawl Fortress")) return "wrong project";
+        var set = AssetDatabase.LoadAssetAtPath<ToyCharacterSet>(ToyCharacterSetPath);
+        if (set == null)
+        {
+            set = ScriptableObject.CreateInstance<ToyCharacterSet>();
+            AssetDatabase.CreateAsset(set, ToyCharacterSetPath);
+        }
+        var list = new List<ToyCharacterSet.Entry>();
+        var log = new System.Text.StringBuilder();
+        foreach (TF2Class c in System.Enum.GetValues(typeof(TF2Class)))
+        {
+            if (c == TF2Class.None || (int)c >= (int)TF2Class.END_CHARACTER) continue;
+            string name = char.ToUpperInvariant(c.ToString()[0]) + c.ToString().Substring(1);
+            string path = "Assets/Art/Characters/ToyDemo/TPS_" + name + "_Toy.prefab";
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            log.Append(c).Append(go != null ? " ok  " : " MISSING  ");
+            if (go != null) list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go });
+        }
+        set.characters = list.ToArray();
+        EditorUtility.SetDirty(set);
+        AssetDatabase.SaveAssets();
+        string msg = "ToyCharacterSet: " + list.Count + " characters | " + log;
+        Debug.Log(msg);
+        return msg;
+    }
 
     public static string Build(string name, string sourcePrefab, string refRenderer, string outPrefab, string[] bodyElementParts)
     {

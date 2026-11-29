@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
 using PlayFab.ClientModels;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 using UnityEngine;
 
 public class RewardData

@@ -193,6 +193,19 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   - Tested in Play mode (solo, Soldier): auto-aimed rocket turned 90 deg onto the bot, shovel held = 8 swings tracking the
     bot until it died, cancel / manual aim / rim tap behave as above. Not yet tried on a phone.
 
+## Toy characters are final (29 Nov 2026)
+- Tho signed off the 9 toy (chibi) characters. `ToyCharacters.LoadTps(class)` (Home, players, bots) now returns the toy
+  prefab from `Resources/ToyCharacterSet.asset` (`ToyCharacterSet`: class -> `Assets/Art/Characters/ToyDemo/TPS_<Class>_Toy.prefab`)
+  in the editor AND in builds; the old `Resources/Characters/TPS/TPS_<class>` prefab is only the fallback when the set has
+  no entry. The set is the build reference (the prefabs stay outside Resources, where `ToyNightRun.BuildNew` writes them);
+  refresh it with menu `Tools/Characters/Update Toy Character Set` after adding a character (rebuilding a prefab in place
+  keeps its GUID, nothing to do). Editor-only comparison switch: `Tools/Characters/Use Old Characters In Play Mode`
+  (EditorPrefs `BrawlFortress.OldCharacters`, off; the old "Use Toy Characters" switch is gone).
+- Checked: all 9 entries load (ToyProportions + RemotePlayer present), no missing scripts, no Editor-folder assets in their
+  dependencies; 18 toy textures (red / blue per class, 2048, compressed on Android / iOS). The old TPS prefabs and their
+  textures are still in Resources (fallback), so they still ship. Work notes for each character: Tools/CharArt/TOY_CHARACTER_GUIDE.md.
+- `MeshDynamicColor.cs` and `RewardData.cs` had an unguarded `using UnityEditor;`: now inside `#if UNITY_EDITOR`.
+
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
   levels in Resources/Buildables/Sentry.prefab) aims the pitch bone at the target's point at the barrel's own height,

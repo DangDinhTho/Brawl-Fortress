@@ -1,23 +1,26 @@
 using UnityEngine;
 
 /// <summary>
-/// One place that picks the third-person character prefab. The toy (chibi) characters are still on trial: in the editor
-/// they replace the old prefab only while the switch Tools/Characters/Use Toy Characters In Play Mode is on, and a
-/// build always gets the old ones.
+/// One place that picks the third-person character prefab. Since 29 Nov 2026 the toy (chibi) characters are final: the
+/// game (editor and builds) loads the toy prefab of the class from Resources/ToyCharacterSet, and falls back to the old
+/// Resources/Characters/TPS/TPS_&lt;class&gt; prefab when the set has none. In the editor the old characters can still be
+/// seen with Tools/Characters/Use Old Characters In Play Mode (off by default).
 /// </summary>
 public static class ToyCharacters
 {
-    public const string EditorSwitch = "BrawlFortress.ToyCharacters";
+    public const string OldCharactersSwitch = "BrawlFortress.OldCharacters";
 
     public static GameObject LoadTps(object tf2Class)
     {
+        bool useToy = true;
 #if UNITY_EDITOR
-        if (UnityEditor.EditorPrefs.GetBool(EditorSwitch, false))
+        useToy = !UnityEditor.EditorPrefs.GetBool(OldCharactersSwitch, false);
+#endif
+        if (useToy && tf2Class is TF2Class c && ToyCharacterSet.Instance != null)
         {
-            var toy = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/Characters/ToyDemo/TPS_{tf2Class}_Toy.prefab");
+            var toy = ToyCharacterSet.Instance.Get(c);
             if (toy != null) return toy;
         }
-#endif
         return Resources.Load<GameObject>($"Characters/TPS/TPS_{tf2Class}");
     }
 }
