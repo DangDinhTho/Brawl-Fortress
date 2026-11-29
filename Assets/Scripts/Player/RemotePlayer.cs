@@ -470,8 +470,7 @@ public class RemotePlayer : MonoBehaviour
         {
             if (item.Key > ItemType.WEAPON)
             {
-                var itObj = equipmentItems[item.Value];
-                itObj.SetActive(false);
+                if (equipmentItems.TryGetValue(item.Value, out var itObj) && itObj != null && itObj.activeSelf) itObj.SetActive(false);
             }
         }
     }

@@ -255,8 +255,47 @@ public class ToyProportions : MonoBehaviour
     private float blinkT = -1f;
     private int blinksLeft;
 
+    [Header("Two meshes: Home / match")]
+    [Tooltip("The detailed body (about 50k triangles), shown only in the menu ('showcase'). Set by ToyCharacterBuilder when the export has a part 'ToyBodyLod'; empty = one mesh for both.")]
+    public GameObject detailMesh;
+    [Tooltip("The light body (about 7k triangles) on the same skeleton, shown in a match (top-down camera).")]
+    public GameObject matchMesh;
+    private int detailShown = -1;
+
+    /// <summary>Shows the detailed body in the menu and the light one in a match. Called every frame (cheap: acts on a change only) and by HomeManager right after it sets 'showcase'.</summary>
+    public void ApplyDetail()
+    {
+        if (detailMesh == null || matchMesh == null) return;
+        int want = showcase ? 1 : 0;
+        if (want == detailShown) return;
+        detailShown = want;
+        detailMesh.SetActive(showcase);
+        matchMesh.SetActive(!showcase);
+    }
+
+    [Header("Home idle (no weapon)")]
+    [Tooltip("Tho, 28 Nov 2026: in the menu the character stands in a pose of its own with no weapon (the gun clips show the model's weak spots close up). A controller with one looping state, made by ToyCharacterBuilder from the baked clip 'home_idle'; it has the parameters and layer names of the match controller, so the menu's SetTrigger(\"Menu\") / weapon switches do nothing. Empty = the menu plays the match controller with the weapon, as before.")]
+    public RuntimeAnimatorController showcaseController;
+    private Animator showcaseAnimator;
+    private RemotePlayer showcaseOwner;
+
+    /// <summary>In the menu: the Home idle controller, and the weapons hidden (the menu code equips and switches them at several places, so they are hidden every frame).</summary>
+    public void ApplyShowcase()
+    {
+        if (!showcase || showcaseController == null) return;
+        if (showcaseAnimator == null) showcaseAnimator = GetComponent<Animator>();
+        if (showcaseAnimator != null && showcaseAnimator.runtimeAnimatorController != showcaseController)
+            showcaseAnimator.runtimeAnimatorController = showcaseController;
+        if (showcaseOwner == null) showcaseOwner = GetComponent<RemotePlayer>();
+        if (showcaseOwner != null) showcaseOwner.HideWeaponItem();
+    }
+
+    private void OnEnable() { detailShown = -1; ApplyDetail(); }
+
     private void LateUpdate()
     {
+        ApplyDetail();
+        ApplyShowcase();
         Apply();
         if (showcase) { Blink(); Mouth(); }
     }

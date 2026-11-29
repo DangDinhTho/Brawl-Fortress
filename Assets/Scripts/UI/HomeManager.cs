@@ -177,7 +177,7 @@ public class HomeManager : MonoBehaviour
         if (remotePlayer != null) Destroy(remotePlayer.gameObject);
         remotePlayer = Instantiate(ToyCharacters.LoadTps(characterPref.tF2Class), characterContainer).GetComponent<RemotePlayer>();
         var toyProportions = remotePlayer.GetComponent<ToyProportions>();
-        if (toyProportions != null) toyProportions.showcase = true; // shown close up in the menu: blinking (and the one-handed pose when ToyProportions.showcasePose is on)
+        if (toyProportions != null) { toyProportions.showcase = true; toyProportions.ApplyDetail(); } // shown close up in the menu: blinking, the detailed mesh (and the one-handed pose when ToyProportions.showcasePose is on)
         remotePlayer.transform.localPosition = Vector3.zero;
         remotePlayer.SetMeshTeam(team);
         if (characterPref.itemLoadOut != null)
@@ -194,6 +194,7 @@ public class HomeManager : MonoBehaviour
 
             remotePlayer.SwitchWeaponItem(itemWeaponDefault);
         }
+        if (toyProportions != null) toyProportions.ApplyShowcase(); // the Home idle with no weapon, when the character has one
     }
 
     public void ResetCharacterRotate()

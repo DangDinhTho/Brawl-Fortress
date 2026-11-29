@@ -538,6 +538,12 @@ public static class ToyCharacterBuilder
 
     /// <summary>Renders the toy prefab in a pose of one of its clips, optionally holding a workshop item, to a PNG.
     /// Nothing is left in the scene.</summary>
+    /// <summary>Name of the baked clip that is not an old take: the menu's idle with no weapon (ToyProportions.showcaseController).</summary>
+    public const string HomeIdleClip = "home_idle";
+
+    /// <summary>Preview as in the menu: the detailed body of a character with two meshes (ToyProportions.detailMesh). Off = as in a match.</summary>
+    public static bool PreviewShowcase;
+
     public static string Preview(string prefabPath, string clipContains, float normalizedTime, bool blueTeam, string itemId, string outPng,
         float yaw = 205f, int size = 900, float pitch = 12f, string[] ignoreItemBones = null,
         string baseState = null, string armState = null, float armTime = 0f)
@@ -552,6 +558,8 @@ public static class ToyCharacterBuilder
         {
             var animator = go.GetComponent<Animator>();
             var clips = animator.runtimeAnimatorController.animationClips;
+            var homeToy = go.GetComponent<ToyProportions>(); // the menu's idle lives in its own controller
+            if (homeToy != null && homeToy.showcaseController != null) clips = clips.Concat(homeToy.showcaseController.animationClips).ToArray();
             var clip = string.IsNullOrEmpty(clipContains) ? null : clips.FirstOrDefault(c => c.name.IndexOf(clipContains, StringComparison.OrdinalIgnoreCase) >= 0);
             if (clip != null) { clip.SampleAnimation(go, clip.length * normalizedTime); log += "clip " + clip.name; }
             else if (string.IsNullOrEmpty(clipContains)) log += "rest pose";
@@ -559,6 +567,8 @@ public static class ToyCharacterBuilder
             if (!string.IsNullOrEmpty(baseState))
             {
                 // the animator itself: a base state plus a state of the additive arm layer (firing, reloading)
+                // baseState "HomeIdle": through the menu's own controller, as ToyProportions.ApplyShowcase does at run time
+                if (baseState == "HomeIdle" && homeToy != null && homeToy.showcaseController != null) animator.runtimeAnimatorController = homeToy.showcaseController;
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; animator.Rebind();
                 animator.Play(baseState, 0, normalizedTime);
                 if (!string.IsNullOrEmpty(armState)) animator.Play(armState, 1, armTime);
@@ -566,7 +576,7 @@ public static class ToyCharacterBuilder
                 log += " states " + baseState + " + " + armState;
             }
             var toy = go.GetComponent<ToyProportions>();
-            if (toy != null) { toy.clipHint = clip; toy.Apply(); }
+            if (toy != null) { toy.showcase = PreviewShowcase; toy.ApplyDetail(); toy.clipHint = clip; toy.Apply(); }
             var rp = go.GetComponent<RemotePlayer>();
             if (rp != null && rp.spine1 != null && toy == null) rp.spine1.localScale = Vector3.one * 1.5f;
             Team team = blueTeam ? Team.blue : Team.red;
@@ -601,6 +611,7 @@ public static class ToyCharacterBuilder
                 UnityEngine.Object.DestroyImmediate(baked);
             }
             log += $", bounds size {b.size.ToString("F2")} min y {(b.min.y - go.transform.position.y):F2}";
+            if (item != null) log += ", " + GunInsideTorso(go, item);
             camGo = new GameObject("ToyPreviewCam") { hideFlags = HideFlags.HideAndDontSave };
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.36f, 0.42f, 0.52f);
@@ -626,6 +637,93 @@ public static class ToyCharacterBuilder
             if (item != null) UnityEngine.Object.DestroyImmediate(item);
             UnityEngine.Object.DestroyImmediate(go);
         }
+    }
+
+    /// <summary>How far the held item goes into the torso in the pose the preview shows (Tho on the Pyro, 28 Nov 2026:
+    /// "súng đang xuyên vào thân" — a picture from one side cannot tell). The torso = the body's vertices skinned mostly
+    /// to the pelvis / spine bones; in every 3 cm slice of height their outline (convex hull, seen from above) is
+    /// taken, and each vertex of the item inside its slice's outline counts, with its distance to the outline.</summary>
+    public static string GunInsideTorso(GameObject character, GameObject item)
+    {
+        SkinnedMeshRenderer body = character.GetComponentsInChildren<SkinnedMeshRenderer>(false)
+            .Where(r => !r.transform.IsChildOf(item.transform)).OrderByDescending(r => r.sharedMesh != null ? r.sharedMesh.vertexCount : 0).FirstOrDefault();
+        if (body == null || body.sharedMesh == null) return "gun check: no body";
+        var baked = new Mesh(); body.BakeMesh(baked);
+        Matrix4x4 bm = Matrix4x4.TRS(body.transform.position, body.transform.rotation, Vector3.one);
+        var weights = body.sharedMesh.boneWeights; var bones = body.bones; var verts = baked.vertices;
+        const float step = 0.03f;
+        var slices = new Dictionary<int, List<Vector2>>();
+        for (int i = 0; i < verts.Length && i < weights.Length; i++)
+        {
+            var bw = weights[i];
+            Transform t = bones[bw.boneIndex0];
+            if (t == null || bw.weight0 < 0.5f || !(t.name.StartsWith("bip_spine") || t.name == "bip_pelvis")) continue;
+            // rigid props on the torso (the Pyro's air tank, canisters, pouch: weight 1 on one middle spine bone) are not
+            // the body: with them the outline reached 30 cm past the chest and everything held near it counted as inside
+            if (bw.weight0 > 0.999f && (t.name == "bip_spine_0" || t.name == "bip_spine_1" || t.name == "bip_spine_2")) continue;
+            Vector3 p = bm.MultiplyPoint3x4(verts[i]);
+            int k = Mathf.FloorToInt(p.y / step);
+            if (!slices.TryGetValue(k, out var list)) slices[k] = list = new List<Vector2>();
+            list.Add(new Vector2(p.x, p.z));
+        }
+        UnityEngine.Object.DestroyImmediate(baked);
+        var hulls = new Dictionary<int, Vector2[]>();
+        foreach (var kv in slices)
+        {
+            if (kv.Value.Count < 8) continue;
+            var pts = kv.Value.OrderBy(p => p.x).ThenBy(p => p.y).ToList();
+            var hull = new List<Vector2>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = hull.Count;
+                foreach (var p in pass == 0 ? pts : Enumerable.Reverse(pts))
+                {
+                    while (hull.Count >= start + 2)
+                    {
+                        Vector2 a = hull[hull.Count - 2], c = hull[hull.Count - 1];
+                        if ((c.x - a.x) * (p.y - a.y) - (c.y - a.y) * (p.x - a.x) > 0) break;
+                        hull.RemoveAt(hull.Count - 1);
+                    }
+                    hull.Add(p);
+                }
+                hull.RemoveAt(hull.Count - 1);
+            }
+            if (hull.Count >= 3) hulls[kv.Key] = hull.ToArray();
+        }
+        int inside = 0, total = 0; float deepest = 0f; Vector3 worst = Vector3.zero;
+        Action<Vector3> test = p =>
+        {
+            total++;
+            if (!hulls.TryGetValue(Mathf.FloorToInt(p.y / step), out var h)) return;
+            var q = new Vector2(p.x, p.z); float depth = float.MaxValue;
+            for (int i = 0; i < h.Length; i++)
+            {
+                Vector2 a = h[i], c = h[(i + 1) % h.Length]; Vector2 e = c - a;
+                float cross = e.x * (q.y - a.y) - e.y * (q.x - a.x);
+                if (cross < 0) return; // outside (the hull runs counter-clockwise)
+                depth = Mathf.Min(depth, cross / Mathf.Max(e.magnitude, 1e-6f));
+            }
+            inside++;
+            if (depth > deepest) { deepest = depth; worst = p; }
+        };
+        foreach (var r in item.GetComponentsInChildren<Renderer>(false))
+        {
+            if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+            {
+                var gm = new Mesh(); smr.BakeMesh(gm);
+                Matrix4x4 m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                foreach (var v in gm.vertices) test(m.MultiplyPoint3x4(v));
+                UnityEngine.Object.DestroyImmediate(gm);
+            }
+            else
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                foreach (var v in mf.sharedMesh.vertices) test(r.transform.TransformPoint(v));
+            }
+        }
+        Vector3 rel = worst - character.transform.position;
+        return $"gun in torso: {inside} of {total} verts, deepest {deepest * 100f:F1} cm" + (inside > 0 ? $" at {rel.ToString("F2")}" : "");
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -690,6 +788,63 @@ public static class ToyCharacterBuilder
         var a = (JArray)t; var m = Matrix4x4.identity;
         for (int r = 0; r < 4; r++) for (int col = 0; col < 4; col++) m[r, col] = (float)a[r * 4 + col];
         return m;
+    }
+
+    // bodyElements of TPS_Engineer: [0] hat, [1] glove -> the hard hat and the right hand's glove of the toy mesh
+    [MenuItem("Tools/Characters/Build Toy Engineer (retargeted rig)")]
+    public static void BuildEngineerRig()
+    {
+        Debug.Log(BuildEngineerRigNow());
+    }
+
+    // Medic: one fused body in two versions on one skeleton, "ToyBody" (Home) and "ToyBodyLod" (match). The backpack is
+    // part of the body: bodyElements[0] (backpack) has nothing to hide.
+    [MenuItem("Tools/Characters/Build Toy Medic (retargeted rig)")]
+    public static void BuildMedicRig()
+    {
+        Debug.Log(BuildMedicRigNow());
+    }
+
+    public static string BuildMedicRigNow()
+    {
+        return BuildRig("ToyMedicRig", "ToyMedic", "Assets/Resources/Characters/TPS/TPS_Medic.prefab", "medic_morphs_low",
+            "TPS_Medic_Toy", new string[0]);
+    }
+
+    // Pyro: Smart Topology mesh (separate islands joined in one body), "ToyBody" (Home) and "ToyBodyLod" (match).
+    // bodyElements of TPS_Pyro (head, backpack, grenades, right hand) have no toy parts yet.
+    [MenuItem("Tools/Characters/Build Toy Pyro (retargeted rig)")]
+    public static void BuildPyroRig()
+    {
+        Debug.Log(BuildPyroRigNow());
+    }
+
+    public static string BuildPyroRigNow()
+    {
+        return BuildRig("ToyPyroRig", "ToyPyro", "Assets/Resources/Characters/TPS/TPS_Pyro.prefab", "pyro_reference",
+            "TPS_Pyro_Toy", new string[0]);
+    }
+
+    // Pyro, second model (29 Nov 2026, Tho's new concept: longer arms and legs): the one the game uses now
+    // (TPS_Pyro_Toy). "ToyTank" = the air tank of the ORIGINAL Pyro model with its own materials; it is
+    // bodyElements[1] (backpack), so an item that replaces the backpack hides it. Head / grenades / right hand have
+    // no toy parts. The first model's build above writes the same prefab: run only one of the two.
+    [MenuItem("Tools/Characters/Build Toy Pyro 2 (retargeted rig)")]
+    public static void BuildPyro2Rig()
+    {
+        Debug.Log(BuildPyro2RigNow());
+    }
+
+    public static string BuildPyro2RigNow()
+    {
+        return BuildRig("ToyPyro2Rig", "ToyPyro2", "Assets/Resources/Characters/TPS/TPS_Pyro.prefab", "pyro_reference",
+            "TPS_Pyro_Toy", new[] { null, "ToyTank" }, new Dictionary<string, string> { { "ToyTank", "backpack_bodygroup" } });
+    }
+
+    public static string BuildEngineerRigNow()
+    {
+        return BuildRig("ToyEngineerRig", "ToyEngineer", "Assets/Resources/Characters/TPS/TPS_Engineer.prefab", "engineer_morphs_low",
+            "TPS_Engineer_Toy", new[] { "ToyHat", "ToyGlove" });
     }
 
     [MenuItem("Tools/Characters/Build Toy Demoman (retargeted rig)")]
@@ -776,7 +931,8 @@ public static class ToyCharacterBuilder
         t.localScale = Vector3.one;
     }
 
-    public static string BuildRig(string name, string textureName, string sourcePrefab, string refRenderer, string outPrefab, string[] bodyElementParts)
+    public static string BuildRig(string name, string textureName, string sourcePrefab, string refRenderer, string outPrefab, string[] bodyElementParts,
+        Dictionary<string, string> materialsFrom = null)
     {
         if (!Application.dataPath.Contains("Brawl Fortress")) return "wrong project";
         string jsonPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Tools/CharArt/export/" + name + ".json");
@@ -843,6 +999,7 @@ public static class ToyCharacterBuilder
 
             // check: the old skeleton's raw pose of the stand clip, converted, against what Unity plays
             string check = "";
+            Matrix4x4 clipTurn = Matrix4x4.identity;
             if (data["check_old"] is JObject checkOld)
             {
                 var probe = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(sourcePrefab));
@@ -853,15 +1010,30 @@ public static class ToyCharacterBuilder
                     string checkClip = data["check_clip"] != null ? (string)data["check_clip"] : "stand_PRIMARY";
                     var pc = pa.runtimeAnimatorController.animationClips.First(x => string.Equals(ClipKey(x.name), checkClip, StringComparison.OrdinalIgnoreCase));
                     pc.SampleAnimation(probe, 0f);
-                    var pr = probe.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(x => x.name == refRenderer);
-                    foreach (var kv in checkOld)
+                    // a bone scale saved in the old prefab (TPS_Demoman: bip_spine_1 at 1.5) is not part of the clip
+                    foreach (Transform pt in probe.GetComponentsInChildren<Transform>(true)) if (pt.name.StartsWith("bip_")) pt.localScale = Vector3.one;
+                    var pr =probe.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(x => x.name == refRenderer);
+                    // The clips arrive in the clip armature's own space. Depending on the FBX that is the skeleton's
+                    // rest space or that space turned a quarter about X (Pyro: y-up rest, z-up clips). The turn that
+                    // makes the check pose match what Unity plays is found here and applied to every frame below.
+                    Matrix4x4[] turns = { Matrix4x4.identity, Matrix4x4.Rotate(Quaternion.Euler(-90f, 0f, 0f)), Matrix4x4.Rotate(Quaternion.Euler(90f, 0f, 0f)) };
+                    string[] turnNames = { "none", "Rx-90", "Rx+90" };
+                    float bestError = float.MaxValue;
+                    for (int ti = 0; ti < turns.Length; ti++)
                     {
-                        var t = probe.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == kv.Key);
-                        if (t == null || !corr.ContainsKey(kv.Key)) continue;
-                        Matrix4x4 played = pr.transform.worldToLocalMatrix * t.localToWorldMatrix;
-                        Matrix4x4 mine = conv(kv.Key, ReadMatrix(kv.Value));
-                        float ang = Quaternion.Angle(Quaternion.LookRotation(Rot3(played).GetColumn(2), Rot3(played).GetColumn(1)), Quaternion.LookRotation(mine.GetColumn(2), mine.GetColumn(1)));
-                        check += $" {kv.Key} {((Vector3)played.GetColumn(3) - (Vector3)mine.GetColumn(3)).magnitude / unit:F2}u/{ang:F1}deg";
+                        float error = 0f; string line = "";
+                        foreach (var kv in checkOld)
+                        {
+                            var t = probe.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == kv.Key);
+                            if (t == null || !corr.ContainsKey(kv.Key)) continue;
+                            Matrix4x4 played = pr.transform.worldToLocalMatrix * t.localToWorldMatrix;
+                            Matrix4x4 mine = conv(kv.Key, turns[ti] * ReadMatrix(kv.Value));
+                            float ang = Quaternion.Angle(Quaternion.LookRotation(Rot3(played).GetColumn(2), Rot3(played).GetColumn(1)), Quaternion.LookRotation(mine.GetColumn(2), mine.GetColumn(1)));
+                            float off = ((Vector3)played.GetColumn(3) - (Vector3)mine.GetColumn(3)).magnitude / unit;
+                            error += off + ang;
+                            line += $" {kv.Key} {off:F2}u/{ang:F1}deg";
+                        }
+                        if (error < bestError) { bestError = error; clipTurn = turns[ti]; check = " [clip space turn " + turnNames[ti] + "]" + line; }
                     }
                 }
                 finally { UnityEngine.Object.DestroyImmediate(probe); }
@@ -907,13 +1079,31 @@ public static class ToyCharacterBuilder
                 smr.shadowCastingMode = refSmr.shadowCastingMode; smr.receiveShadows = refSmr.receiveShadows;
                 var mdc = go.AddComponent<MeshDynamicColor>();
                 mdc.skinMesh = smr; mdc.redMats = new[] { red }; mdc.blueMats = new[] { blue };
+                // a part taken from the ORIGINAL model (the Pyro's air tank: Tho, 29 Nov 2026) keeps that model's
+                // materials and team colours: its UVs are the old texture's
+                if (materialsFrom != null && materialsFrom.TryGetValue(pn, out string fromName))
+                {
+                    var from = oldRenderers.FirstOrDefault(s => s.name == fromName);
+                    if (from != null)
+                    {
+                        smr.sharedMaterials = from.sharedMaterials;
+                        var oldColor = from.GetComponent<MeshDynamicColor>();
+                        mdc.redMats = oldColor != null && oldColor.redMats != null && oldColor.redMats.Length > 0 ? oldColor.redMats : from.sharedMaterials;
+                        mdc.blueMats = oldColor != null && oldColor.blueMats != null && oldColor.blueMats.Length > 0 ? oldColor.blueMats : from.sharedMaterials;
+                    }
+                    else Debug.LogWarning("[ToyCharacterBuilder] " + name + ": no old renderer '" + fromName + "' for part " + pn);
+                }
                 made[pn] = go; newRenderers.Add(smr);
             }
             var lodGroup = root.GetComponent<LODGroup>();
             var rp = root.GetComponent<RemotePlayer>();
             rp.spine1 = null;
             for (int i = 0; i < bodyElementParts.Length && i < rp.bodyElements.Length; i++)
-                rp.bodyElements[i].lods = new[] { made[bodyElementParts[i]] };
+                rp.bodyElements[i].lods = string.IsNullOrEmpty(bodyElementParts[i]) ? new GameObject[0] : new[] { made[bodyElementParts[i]] };
+            // an element with no toy part keeps nothing: its old renderers are switched off and must not come back
+            // when an item that hid it is taken off (the Medic's backpack is part of the toy body)
+            for (int i = bodyElementParts.Length; i < rp.bodyElements.Length; i++)
+                rp.bodyElements[i].lods = new GameObject[0];
 
             // local frames: against the parent bone, or against whatever the root bone hangs under
             var parents = (JObject)data["parents"];
@@ -951,6 +1141,7 @@ public static class ToyCharacterBuilder
             string clipDir = OutDir + "/" + name + "_Clips";
             if (!AssetDatabase.IsValidFolder(clipDir)) AssetDatabase.CreateFolder(OutDir, name + "_Clips");
             var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            AnimationClip homeClip = null;
             int clipCount = 0; long keysKept = 0, keysAll = 0;
             var used = clipBones.Where(b => paths[b] != null && corr.ContainsKey(b)).ToArray();
             var boneAt = clipBones.Select((b, bi) => new { b, bi }).ToDictionary(x => x.b, x => x.bi);
@@ -960,7 +1151,8 @@ public static class ToyCharacterBuilder
             {
                 string clipName = (string)entry["name"];
                 AnimationClip original = baseController.animationClips.FirstOrDefault(x => string.Equals(ClipKey(x.name), clipName, StringComparison.OrdinalIgnoreCase));
-                if (original == null) continue; // a take the controller does not use
+                bool isHome = clipName == HomeIdleClip; // made for the toy (no old take): the menu's own idle
+                if (original == null && !isHome) continue; // a take the controller does not use
                 int frameCount = (int)entry["frames"]; long offset = (long)entry["offset"];
                 var posKeys = used.ToDictionary(b => b, b => new Vector3[frameCount]);
                 var rotKeys = used.ToDictionary(b => b, b => new Quaternion[frameCount]);
@@ -975,7 +1167,7 @@ public static class ToyCharacterBuilder
                         int at = boneAt[b] * 12;
                         var m = Matrix4x4.identity;
                         for (int r = 0; r < 3; r++) for (int col = 0; col < 4; col++) m[r, col] = row[at + r * 4 + col];
-                        world[b] = conv(b, m);
+                        world[b] = conv(b, clipTurn * m);
                     }
                     foreach (string b in used)
                     {
@@ -1011,13 +1203,24 @@ public static class ToyCharacterBuilder
                     }
                 }
                 var settings = AnimationUtility.GetAnimationClipSettings(clip);
-                var originalSettings = AnimationUtility.GetAnimationClipSettings(original);
-                settings.loopTime = originalSettings.loopTime; settings.loopBlend = originalSettings.loopBlend;
+                if (original != null)
+                {
+                    var originalSettings = AnimationUtility.GetAnimationClipSettings(original);
+                    settings.loopTime = originalSettings.loopTime; settings.loopBlend = originalSettings.loopBlend;
+                }
+                else settings.loopTime = true;
                 AnimationUtility.SetAnimationClipSettings(clip, settings);
-                AnimationUtility.SetAnimationEvents(clip, AnimationUtility.GetAnimationEvents(original));
+                if (original != null) AnimationUtility.SetAnimationEvents(clip, AnimationUtility.GetAnimationEvents(original));
                 clip.name = name + "_" + clipName;
                 EditorUtility.SetDirty(clip);
-                pairs.Add(new KeyValuePair<AnimationClip, AnimationClip>(original, clip));
+                if (original != null)
+                {
+                    // every clip of the controller with this take name (the Scout's controller holds two different
+                    // clip assets called AttackStand_SECONDARY: one stayed on the old skeleton's offsets)
+                    foreach (var same in baseController.animationClips.Where(x => x != null && string.Equals(ClipKey(x.name), clipName, StringComparison.OrdinalIgnoreCase)).Distinct())
+                        pairs.Add(new KeyValuePair<AnimationClip, AnimationClip>(same, clip));
+                }
+                else homeClip = clip;
                 clipCount++;
             }
             // clips of the controller that no take was baked for keep playing the OLD skeleton's offsets: they must be listed
@@ -1027,6 +1230,26 @@ public static class ToyCharacterBuilder
             over.ApplyOverrides(pairs);
             EditorUtility.SetDirty(over);
             animator.runtimeAnimatorController = over;
+
+            // the menu's controller: one looping state with the Home idle; the match controller's parameters and layer
+            // names are copied so the menu code (SetTrigger("Menu"), weapon switches, layer weights) runs without errors
+            RuntimeAnimatorController homeController = null;
+            if (homeClip != null && baseController is UnityEditor.Animations.AnimatorController source)
+            {
+                string homePath = OutDir + "/" + name + "_Home.controller";
+                var hc = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(homePath);
+                if (hc == null)
+                {
+                    hc = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(homePath);
+                    foreach (var p in source.parameters) hc.AddParameter(p.name, p.type);
+                    hc.layers[0].stateMachine.AddState("HomeIdle");
+                    for (int i = 1; i < source.layers.Length; i++) hc.AddLayer(source.layers[i].name);
+                }
+                var states = hc.layers[0].stateMachine.states;
+                if (states.Length > 0) { states[0].state.motion = homeClip; EditorUtility.SetDirty(states[0].state); }
+                EditorUtility.SetDirty(hc);
+                homeController = hc;
+            }
 
             // runtime: no scale table, no posture or hand corrections; the whole skeleton's scale and the gun's size stay
             var toy = root.GetComponent<ToyProportions>() ?? root.AddComponent<ToyProportions>();
@@ -1069,6 +1292,12 @@ public static class ToyCharacterBuilder
             toy.weaponBones = new Transform[0];
             toy.weaponBonesOther = all.Values.Where(x => x.name.StartsWith("weapon_bone") && !x.name.EndsWith("_end") || x.name == "weapon_targe").ToArray();
             toy.blinkRenderer = made.TryGetValue("ToyBody", out GameObject bodyGo) ? bodyGo.GetComponent<SkinnedMeshRenderer>() : null;
+            // two bodies on one skeleton: "ToyBody" for the menu, "ToyBodyLod" for a match (ToyProportions.ApplyDetail);
+            // the prefab is saved as it is in a match
+            toy.showcaseController = homeController;
+            made.TryGetValue("ToyBodyLod", out GameObject lodGo);
+            toy.detailMesh = lodGo != null ? bodyGo : null; toy.matchMesh = lodGo;
+            if (lodGo != null) { bodyGo.SetActive(false); lodGo.SetActive(true); }
 
             string outPath = OutDir + "/" + outPrefab + ".prefab";
             // again right before saving: the scale saved in the old prefab comes back while the clips are written

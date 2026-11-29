@@ -59,13 +59,51 @@ Số liệu hai nhân vật đã xong (để ước lượng cho nhân vật m�
 ### Bước 1 — Model và lưới
 
 1. Tạo model trên Meshy từ concept của Tho (hỏi trước khi tiêu credit). Tư thế chữ A, tay mở nếu được.
+   - **Dùng tab `Smart Topology`, giới hạn 20.000 đa giác** (Tho đã chốt; 15 credit, lưới sạch, có sẵn số đa
+     giác, không phải tự giảm). KHÔNG dùng tab `Chi tiết cao` (35 credit, ~950.000 đa giác, UV vụn). Tab mặc định
+     khi mở trang là `Chi tiết cao`: phải bấm sang `Smart Topology` trước khi tải ảnh lên. Ngày 28 Nov 2026 tôi
+     quên điều này với Engineer và mất oan 35 credit.
+   - Smart Topology chỉ nhận một ảnh (mặt trước); lưng do Meshy đoán.
    **Nếu có thể, xin model có miệng khép hoặc hé nhẹ**: miệng há rộng (Heavy) không ngậm lại được bằng blend
    shape.
 2. Nhập vào Blender, scale sao cho **chiều cao xương hông khớp bộ xương cũ** (hệ số `K`), chân chạm z = 0.
-3. Hàn đỉnh, giảm xuống khoảng 20k tam giác, chuyển normal từ lưới gốc (`DATA_TRANSFER`, custom normal).
+3. Hàn đỉnh. **Không còn bước giảm đa giác** (Smart Topology đã cho sẵn ~20k). Thay vào đó (Tho yêu cầu
+   28 Nov 2026):
+   - **Vá mọi chỗ lưới bị hở**: liệt kê hết cạnh hở (cạnh chỉ thuộc một tam giác) trên toàn thân, không chỉ ở
+     đầu. Chỗ hay hở: **miệng ống tay áo, cổ giày / mép giày**, mép găng, gấu quần, dưới các mảnh phụ kiện.
+     Vá xong phải còn 0 cạnh hở (trừ chỗ cố ý hở). Tam giác vá lấy màu từ một texel của viền, không để UV vắt
+     qua hai mảng texture.
+   - **Làm mịn**: làm mịn nhẹ vị trí đỉnh ở chỗ lồi lõm / răng cưa, giữ nguyên các cạnh sắc có chủ ý (vành
+     mũ, khoá, mép túi), rồi tính lại normal mịn. Soi lại bằng ảnh cận trước và sau.
+   - Giữ normal của Meshy làm chuẩn ở những chỗ không sửa.
+   - Thứ tự và số đo đã dùng cho Engineer (làm lại y vậy, mỗi bước đều đếm lại):
+     1. Hàn đỉnh, rồi **đồng bộ chiều mặt** (`bmesh.ops.recalc_face_normals` trên toàn bộ, sau đó so từng đảo với
+        normal của bản gốc, đảo nào ngược đa số thì lật cả đảo). "Tam giác thủng" trên ống tay áo chủ yếu là
+        **mặt bị lật** (render bật backface culling mới thấy), không phải lỗ. Phải ra 0 cạnh mà hai mặt kề đi
+        cùng chiều.
+     2. Lỗ nhỏ (vòng <= 12 cạnh): nếu vòng phẳng thì chia tam giác kiểu "tai" phẳng nhất; nếu vòng bị gấp (điểm
+        > 100 độ) hoặc đường kính < 2,5% chiều cao thì **gộp cả vòng về tâm** (`pointmerge`) rồi
+        `dissolve_degenerate`. Vá quạt từ tâm trên vòng gấp sinh mặt chồng, cạnh 3-4 mặt và nếp nhăn (đã bị).
+     3. Sau khi vá: 0 cạnh > 2 mặt (xoá mặt "vây" có cạnh kiểu [1,3,3]), 0 mặt trùng đỉnh.
+     4. Nếp gấp (góc giữa hai mặt kề > 140 độ): chỉ làm mịn trên **đảo thân chính**, đỉnh nếp + 1 vòng, chặn
+        dịch chuyển <= 1,2% chiều cao. **Không** làm trên các đảo phụ kiện mảnh (cuộn dây, khoá, túi): chúng gấp
+        tự nhiên, làm mịn lặp lại không hội tụ và bóp méo tới 7% chiều cao (đã bị, phải khôi phục từ file lưu).
+     5. Chuyển lại normal của Meshy (Data Transfer, POLYINTERP_NEAREST), loop nào có normal ngược mặt
+        (dot < 0,15) thì thay bằng normal hình học.
+     6. Render workbench bật backface culling: 4 hướng + trên + dưới, 5 góc mỗi ống tay, 5 góc mỗi giày,
+        **8 góc quanh cổ nhìn từ dưới cằm lên**.
+     7. **Cổ** (Tho bắt được trên Engineer): vòng hở lớn ở cổ có thể là một **khe hình chữ C** giữa chân cổ và
+        mép cổ áo (vòng đi một vòng theo mép ngoài rồi quay lại theo mép trong), không phải một lỗ tròn. Vá quạt
+        từ tâm lên vòng đó cho hai lớp mặt chồng nhau và hở một nêm phía trước. Cách đúng: in toạ độ vòng theo thứ
+        tự, tìm hai điểm quay đầu, chia thành hai cung và **khâu kiểu khoá kéo** (mỗi bước nối đường chéo ngắn
+        hơn). Đếm cạnh hở không bắt được lỗi này (quạt sai vẫn cho 0 cạnh hở): phải cắt tạm phần đầu ra và nhìn
+        thẳng vào miệng cổ áo.
+     8. Sau khi vá, quét các tam giác có UV bị kéo dãn (tỉ lệ dài UV / dài 3D > 6 lần trung vị) quanh chỗ vá và
+        cho cả ba đỉnh về một texel của viền, **lấy đúng chất liệu của chỗ đó** (miếng vá ở cổ là da: lấy texel da
+        của đỉnh cổ gần nhất, không lấy màu đỏ của áo — Tho bắt được): Meshy để texture rác (sọc vàng đen) ở các mặt khuất trong cổ áo.
 4. Tách các phần tháo rời được thành object riêng (`bodyElements`: tay Heavy, lựu đạn và giày Demoman).
 5. Làm texture đỏ và xanh.
-6. Kiểm tra lưới ngay từ đây, sửa trước khi làm weight:
+6. Kiểm tra lưới ngay từ đây, sửa trước khi làm weight (xem thêm mục vá hở ở bước 3):
    - Lỗ nhỏ trên da (cạnh hở): lộ ra thành tam giác đen do viền outline của mặt sau.
    - Tam giác vá lỗ bị ngược chiều, hoặc có UV vắt qua hai mảng texture.
    - Mặt nằm phẳng trùng nhau.
@@ -76,7 +114,10 @@ Số liệu hai nhân vật đã xong (để ước lượng cho nhân vật m�
 2. **Khớp vai phải nằm bên trong thân**, theo tỉ lệ tay/vai của nhân vật gốc (khoảng 1,1). Đặt khớp vai trên
    bề mặt thân rộng cho tỉ lệ 0,5 và tay không cầm nổi súng. Cả Heavy lẫn Demoman đều mắc lỗi này lần đầu.
 3. Hông: nếu chân model đứng lùi sau so với xương cũ thì dời khớp hông, đừng để khớp nằm trên mặt trước đùi.
-4. Ngón tay:
+4. Ngón tay — **bắt buộc xong trước khi bake bất kì clip nào** (Tho nhắc 28 Nov 2026: "tách ngón tay và gắn
+   xương bàn tay trước khi bake anim"). Tách các ngón trên lưới (bàn tay Meshy thường dính liền kiểu găng), đặt
+   chuỗi xương ngón, weight ngón, thử tư thế nắm đấm thấy từng ngón cử động riêng rồi mới sang bước bake. Làm
+   ngón sau khi bake (như Demoman) là phải xuất và bake lại toàn bộ.
    - Bàn tay có ngón rời (Heavy): mỗi ngón một chuỗi xương, đặt khớp gốc ngay sau mép găng.
    - Bàn tay dạng găng liền (Demoman): bốn chuỗi trỏ / giữa / nhẫn / út đặt dọc khối ngón, ngón cái giữ chuỗi cũ.
    - Hướng nghỉ của chuỗi ngón: xoay sao cho trục chuỗi cũ trùng trục ngón của model **và hướng cuộn về lòng bàn
@@ -237,3 +278,405 @@ Chạy hết, theo thứ tự này. Mỗi mục ghi lỗi nó từng bắt đư�
 - Hitbox giờ theo hình toy: đầu to hơn nhân vật gốc (Demoman bán kính 33 cm so với 18). Tho chưa quyết giữ
   hay thu nhỏ.
 - Prefab toy chưa được đưa vào bản build (xem mục 2).
+
+## 9. Engineer — đã dựng xong lần đầu (28 Nov 2026)
+
+- Concept: `E:\Brawl Fortress Art\Ref\Characters\Models Meshy\Gemini_Generated_Image_kgd3hwkgd3hwkgd3.png`
+  (tư thế chữ A, tay mở, miệng khép; bản cũ hơn ở thư mục cha là chữ T, găng liền — không dùng).
+- Controller `Assets/Animators/Engineer.controller`: 77 clip. Ngoài PRIMARY / SECONDARY / MELEE còn hai bộ
+  riêng của Engineer: `BOX` (take `*_BUILDING_DEPLOYED`, đang bê hộp đồ nghề) và `PDA`.
+- Clip Additive (10): `AttackStand_PRIMARY`, `ReloadStand_PRIMARY`, `armslayer_melee_swing`,
+  `AttackStand_SECONDARY`, `layer_reload_standing_arms_SECONDARY`, `jumpland_SECONDARY`, `jumpland_MELEE`,
+  `jumpland_PRIMARY`, `jumpland_BUILDING_DEPLOYED`, `jumpland_PDA`.
+- Tên clip lẫn hai kiểu: bản `.anim` chép riêng `engineer.qc_skeleton_<take>` và clip FBX `engineer.qc_skeleton|<take>`.
+- FBX clip: `Assets/Models/Classes/Engineer/TPS/Animation_Engineer_{PRIMARY,SECONDARY,MELE,MELE_ALLCLASS,BUILDING,PDA,ITEM1,ITEM2,MENU_TAUNT,Taunt}.fbx`.
+- `bodyElements` của prefab gốc: `[0]` mũ (`hat_bodygroup`), `[1]` găng (`glove_bodygroup`). Lưới toy phải tách
+  **mũ bảo hộ** và **găng tay phải** thành hai phần rời theo đúng thứ tự đó. `robotarm_bodygroup` đang tắt.
+- Prefab gốc không lưu scale xương nào; `spine1` có gán (BuildRig tự bỏ).
+- Prefab có 4 Rigidbody không phải xương (`DispenserBlueprint`, `SentryBlueprint`, `TeleportEnterBlueprint`,
+  `TeleportExitBlueprint`): `FitRagdoll` bỏ qua vì không có đỉnh nào thuộc chúng — kiểm lại trong log.
+
+### Engineer: kết quả và cách đã làm (dùng lại cho nhân vật sau)
+
+Số liệu: `K` 162,2 (model cao 154,2; hông 41,4 = xương hông cũ), `root_scale` 0,575 (= cao cũ 76,15 x 1,164 / cao
+lưới; Heavy và Demoman cũng ra hệ số 1,164), `gun_scale` 1,9, khớp vai x ±17,5 (tỉ lệ tay/vai 1,09), 77/77 clip,
+198 take đã bake (107 giây), clip `.anim` 54 MB. Phần lưới: `ToyBody` 17.913 tam giác, `ToyHat` 3.498 (mũ có thêm lớp
+lót trong), `ToyGlove` 1.310. File Blender có sẵn các text block để chạy lại: `rig_build`, `weights_lib`,
+`weights_run`, `bake_all`, `shot_helper`, `pose_helper`, `ToyEngineer_notes`.
+
+Cách làm khác với Heavy / Demoman, nhanh hơn, nên dùng từ nay:
+
+- **Không dùng bảng scale `S` nữa.** Đặt thẳng toạ độ từng khớp trong một bảng (`rig_build`): thân = xương cũ kéo
+  giãn theo trục hông–cổ (2,333); chân = xương cũ + độ dời; tay = ba điểm vai / khuỷu / cổ tay đo trên lưới; ngón =
+  toạ độ trong hệ trục bàn tay (dọc `A`, ngang `N` từ trỏ tới út, mu `B`). Hướng nghỉ của mỗi xương tay / bàn tay /
+  ngón = hướng cũ xoay từ hướng đoạn xương cũ sang hướng đoạn trên model. Xương khác bám theo cha, độ dời nhân hệ số
+  vùng (bàn tay 2,0: `weapon_bone` nằm giữa lòng bàn tay).
+- **Không gian của FBX mỗi nhân vật có thể khác nhau.** Engineer: xương nghỉ của FBX là y-up, clip lại đứng thẳng
+  z-up và armature không xoay (`W` = đơn vị); Heavy thì ngược lại. Quan hệ chung vẫn là `tư thế clip thô = Rx(+90) x
+  nghỉ`. Làm việc trong không gian đứng thẳng `U = G x nghỉ` (`G = Rx(+90)`), khi xuất: `export_toy(ToyArm, {b: G @
+  matrix_local}, ...)`, `rig_rest = G^-1 @ rest`, `old_rest = matrix_local`. Kiểm bằng `clip check 0.00u/0.0deg`.
+- **`gun_scale` chọn theo tầm với của tay**, không lấy theo nhân vật trước: bake thử `stand_PRIMARY` và
+  `a_runN_PRIMARY` với vài giá trị, đọc `pull_max` (súng bị kéo về vai trái bao xa). Engineer tay ngắn: 2,5 cho
+  `pull_max` 37, 1,9 cho 14 (đứng) / 28 (chạy).
+- Take nào cầm hai tay: đo `hold_distance` của clip đứng từng bộ; chỉ bộ nào tay trái gần `weapon_bone` và đúng là
+  cầm súng mới bật `two_handed` (Engineer: PRIMARY 21,4 và PDA 9,9; súng lục, mỏ lết, hộp đồ nghề thì không).
+- Weight đầu: mép cổ áo tìm bằng "đỉnh không đỏ kề đỉnh đỏ" phải giới hạn chiều cao, nếu không **môi đỏ bị nhận
+  là mép cổ áo** và cả vùng miệng dính theo thân. Mọi đỉnh da phía trên mép cổ áo đều theo đầu, dải chuyển tiếp 0,5–5,5
+  đơn vị đo trên bề mặt.
+- Weight tay: vùng tay lấy theo khoảng cách bề mặt từ đầu ngón (46–64); điều kiện "cách trục tay dưới 12–16" chỉ áp
+  gần thân, nếu áp cả ở khuỷu thì vành cổ tay áo dày bị kéo thành gai.
+- Ngón dính liền của Meshy: chia theo dải ngang bàn tay, biên giữa hai ngón chỉ trộn ±0,5 đơn vị để từng ngón gập
+  riêng; màng giữa các ngón giãn khi gập lệch nhau.
+- Texture: Meshy chép màu găng tay phải sang **lòng bàn tay trái** (da trần). Kiểm lòng bàn tay của tay không đeo găng.
+  Bản xanh: đổi hue chỉ trong các tam giác áo (theo vị trí trên lưới), trừ đi vùng UV của phần khác (môi bị dính
+  xanh nếu chỉ lọc theo màu).
+- Render workbench của Blender giữ texture cũ sau khi file PNG đổi: kiểm màu bằng cách đọc pixel, đừng tin ảnh.
+- Lệnh Unity dài (BuildRig ~3–7 phút vì ghi 77 clip) vượt thời gian chờ của công cụ: xếp vào
+  `EditorApplication.delayCall`, ghi kết quả ra `Tools/CharArt/export/<Rig>.build.log`, rồi chờ file.
+- Engineer không có shape `Blink` / `MouthClose` (đeo kính, miệng khép): `ToyProportions` tự bỏ qua.
+
+Sửa sau khi Tho xem ở popup chọn nhân vật (28 Nov 2026) — ba lỗi và bài học:
+
+- **Cổ của nhân vật không có cổ.** Đầu toy ngồi thẳng trong cổ áo. Dải chuyển tiếp weight đầu ↔ thân đặt trên da hàm
+  (thử 5,5 rồi 2,2 đơn vị) đều gấp nếp, lật mặt khi đầu nghiêng về vai, và lớp viền (outline) lộ ra thành mảnh đen
+  răng cưa trên hàm. Cách đúng: **toàn bộ da đầu cứng theo `bip_head`**, rồi chạy `neck_skirt(RBody)`: các mặt nối mép
+  dưới đầu với cổ áo thành một đoạn cổ ngắn thuộc về đầu (nhân đôi đỉnh phía cổ áo, cho weight đầu, hạ 5 đơn vị và
+  thu 22% về trục cổ), tô một texel màu cằm, và bịt đáy bên trong cổ áo bằng một mặt quạt theo `bip_spine_3`. Đầu
+  xoay trong cổ áo như quả cầu trong ổ, không còn gì bị kéo giãn. Thứ tự dựng lại: `weigh_all` → `neck_skirt` → xuất.
+- **Mảnh đen lạ trên lưới trong Unity = lớp viền của FlatKit** (pass `Cull Front`). Nó lộ ra ở đúng chỗ mặt chính
+  quay lưng về camera: tam giác lật, nếp gấp, hoặc một phần lưới đâm xuyên phần khác. Cách tìm nhanh: đổi tạm
+  `_OutlineColor` sang xanh lá rồi render; trong Blender render cùng tư thế hai lần, bật và tắt backface culling.
+  Ánh sáng studio của workbench làm các mặt khác hướng trông khác màu: đừng suy ra màu texture từ ảnh đó, đọc pixel.
+- **Tư thế của clip có thể không còn chỗ trên thân toy.** Clip chờ ở màn chọn vác mỏ lết ngang sau gáy; đầu toy rộng
+  gấp đôi nên cán đâm qua hàm. Sửa trong bake bằng `hand_fix` của `bake_clip` (xem `menu_fix` trong text
+  `bake_all`): cổ tay dời ra cạnh đầu và bàn tay xoay 61° quanh trục đứng để cán chĩa ra sau vai, chỉ khi tay đang
+  giơ ở vai. Đo vị trí vũ khí thật bằng một lệnh Unity (dựng prefab + item, đọc toạ độ xương và hai đầu lưới vũ khí).
+  Đổi toạ độ Unity → Blender: `x_b = -x_u`, `y_b = -z_u`, `z_b = y_u` (tôi đã nhầm dấu x một lần).
+- **Bản xanh**: không chỉ áo. Dây đeo quần, yếm, quần màu nâu đỏ sẫm cũng phải đổi (Tho: "vẫn bị một số chỗ đỏ như
+  dây quần"). Lọc theo vùng "đồ mặc trên người" (mọi mảnh trừ da, dây cáp, găng, mũ), thêm nhánh cho màu đỏ sẫm bão hoà
+  thấp. Dây cáp cam và đệm gối giữ nguyên.
+- Đừng chèn chú thích vào giữa một dòng có nhiều lệnh nối bằng `;` khi vá text script: phần sau bị thành chú thích
+  (làm mất weight đầu một lần).
+
+Chưa làm / chưa kiểm cho Engineer: thả ragdoll và đo hitbox (mục 4.8, 4.9); cận cảnh khớp màu trong Unity (mới soi
+trong Blender); taunt; clip BOX chỉ xem một tư thế (hộp sát mũ); mũ khi tắt để lộ đỉnh đầu phẳng và lông mày vàng;
+chạy thật ở Home / trong trận / điện thoại.
+
+### Engineer: dừng ở đây (28 Nov 2026)
+
+Tho tạm dừng Engineer để thử một hướng làm mới; có thể quay lại. Trạng thái lúc dừng:
+
+- Có đủ để chạy trong editor: `Assets/Art/Characters/ToyDemo/TPS_Engineer_Toy.prefab` (77/77 clip), texture
+  `ToyEngineer_red/blue.png`, ba lưới `ToyEngineerRig_ToyBody/ToyHat/ToyGlove.asset`, file xuất
+  `Tools/CharArt/export/ToyEngineerRig.*`, file Blender `Tools/CharArt/blend/ToyEngineer.blend` (ghi chú và mọi
+  script nằm trong các text block của file). Chưa commit gì của Engineer.
+- **Tho chưa duyệt**: "phần cằm đang bị cắt rời ra". Nguyên nhân tôi thấy: lưới đầu của Meshy kết thúc ở giữa cằm,
+  phần dưới cằm là miếng vá của tôi; `neck_skirt` treo đoạn cổ từ mép đó nên đường nối nằm ngay trên cằm nhìn thấy
+  được. Hướng sửa nếu quay lại: dựng lại mặt dưới cằm cho liền (kéo mép đầu xuống thành một đáy cầu khép kín bên
+  trong cổ áo, làm mịn normal qua đường nối, vẽ lại texture vùng đó thay vì một texel phẳng), hoặc xin Meshy một
+  model có cổ rõ ràng.
+
+Việc còn thiếu của Engineer, theo thứ tự nên làm:
+
+1. Sửa cằm / cổ (mục trên), rồi xem lại ở popup chọn nhân vật, cả đỏ và xanh.
+2. Tho chưa xác nhận hai lỗi kia đã ổn: mỏ lết ở tư thế chờ (đã đưa ra cạnh đầu, nắm tay còn sát má) và màu bản
+   xanh (đã đổi dây đeo, yếm, quần; cuộn dây cáp cam và đệm gối còn giữ).
+3. Kiểm tra mục 4 chưa chạy: ragdoll (4.8), hitbox (4.9), cận cảnh khớp màu trong Unity (4.4), phụ kiện ở 10+ tư
+   thế (4.6), số đo sau bake đầy đủ (4.1).
+4. Clip chưa xem: taunt, bộ BOX ngoài tư thế đứng (hộp sát mũ), bộ PDA khi chạy, nạp đạn shotgun cả chu kì.
+5. Ngón tay: mới chia bằng weight trên lưới dính liền; màng giữa các ngón giãn khi gập lệch. Chưa cắt rời lưới.
+6. Khi tắt mũ (`bodyElements[0]`): đỉnh đầu phẳng, hai mảnh lông mày vàng lộ ra. Khi tắt găng (`[1]`): tay phải cụt
+   ở cổ tay áo.
+7. Mũi giày trái còn nếp nhăn nhỏ; mép găng răng cưa; vài đốm sáng li ti gần cằm.
+8. `gun_scale` 1,9: Tho chưa nhận xét cỡ súng (mỏ lết trông nhỏ so với thân).
+9. Chưa xem chạy thật: Home, trong trận, điện thoại, multiplayer. Chưa đưa prefab toy vào build. Chưa commit
+   (thư mục clip 54 MB).
+
+## 10. Medic: mesh từ Meshy Agent + remesh, hai bản lưới A / B (28 Nov 2026)
+
+Hướng mới Tho đề xuất sau khi tạm dừng Engineer. Dựng xong, Tho chưa duyệt.
+
+**Lấy model**
+
+- Image-to-3D của Meshy không nhận mô tả hình khối bằng chữ (chỉ có `texture_prompt`): không thể "bảo" nó tách
+  ngón tay hay tách phụ kiện. Thứ giúp được là ảnh đầu vào: ảnh trước + ảnh sau cắt từ concept, nền trắng
+  (`Tools/CharArt/meshy_api/medic_front.png`, `medic_back.png`), tạo bằng nhiều ảnh (multi-image, 30 credit).
+- Smart Topology chỉ nhận một ảnh: mặt sau bị đoán sai (ba lô). Không dùng cho nhân vật có đồ đeo sau lưng.
+- Remesh trên web miễn phí: bản nhiều ảnh remesh về 50.000 tam giác là nguồn của bản A. 100.000 không đáng.
+- Tool `generate_model` của unityMCP chỉ gửi ảnh + model: không dùng được cho việc này. Làm trên web (chế độ Agent).
+- Báo Tho trước mỗi lần tiêu credit.
+
+**Hai bản lưới, một bộ xương** (`Tools/CharArt/blend/ToyMedic.blend`, ghi chú trong text `ToyMedic_notes`)
+
+- Bản A = `RBody` -> part `ToyBody` (50.682 tam giác): chỉ hiện ở Home. Bản B = `RBodyLod` -> part `ToyBodyLod`
+  (7.094): hiện trong trận.
+- Bản B làm SAU khi weight xong: copy `RBody`, Decimate (Collapse 0,14). Weight, UV, texture đi theo, không phải
+  làm lại gì. Mặt (kính) phải được giữ: vertex group `dec` = 0,2 ở vùng mặt, 1 ở chỗ khác; không có nó gọng kính
+  gãy ở 7k–10k.
+- Unity: `BuildRig` thấy part `ToyBodyLod` thì gán `ToyProportions.detailMesh` / `matchMesh` và lưu prefab ở trạng
+  thái trong trận (B bật, A tắt). `ToyProportions.ApplyDetail()` đổi theo `showcase` (HomeManager bật). Xem bản A
+  trong `Preview`: đặt `ToyCharacterBuilder.PreviewShowcase = true`.
+- Lưới Medic là MỘT khối liền (ba lô, kính, áo dính nhau): weight theo vị trí + màu (`weights_medic`), đầu cứng
+  hoàn toàn, ba lô cứng theo cột sống. `bodyElements[0]` (ba lô) của TPS_Medic để rỗng.
+
+**Số liệu**: không gian FBX như Heavy (`G` = đơn vị). `K` 121,175; `root_scale` 0,4209; `gun_scale` 3,2 (2,6 lúc đầu: Tho thấy vũ khí hơi nhỏ; cỡ súng so với nhân vật cũ = `gun_scale` x `root_scale`: Heavy 1,38, Demoman 1,56,
+Medic 1,09 -> 1,35). Giữ súng hai tay: PRIMARY (súng kim) `hold` 11,2, SECONDARY (Medigun) `hold` 23,2. 85 take,
+`left_miss` 0, `pull_max` 43 (`a_runNE_SECONDARY`).
+
+**Bài học**
+
+- Ống Medigun: `joint_hose01-05` treo dưới `weapon_bone_L`, mà Unity scale mọi `weapon_bone*` theo `gun_scale`:
+  ống dài gấp 2,6 lần và chĩa lên trời. Sửa bằng tham số mới `post` của `bake_clip` (`make_hose` trong text
+  `bake_all`): ống đi từ chỗ nối trên súng, vòng bên phải, tới điểm (4, 44, 86) dưới ba lô; vị trí ghi ra chia cho
+  `gun_scale` quanh `weapon_bone_L`. Vũ khí nào có xương phụ treo dưới `weapon_bone*` cũng cần kiểm tra như vậy.
+- Texture Meshy có vết ở chỗ camera trận nhìn thẳng vào (vòng đỏ trên đỉnh tóc): render từ trên xuống (pitch 58)
+  trước khi báo xong.
+- Texture xanh: đổi hue vùng đỏ ngoài UV của đầu và chân, rồi lấp các chấm đỏ còn sót cạnh vùng đã đổi.
+- Armature clip bị ẩn trong viewport thì pose không cập nhật (số liệu bake giống hệt nhau): để hiện.
+
+**Còn thiếu**: chớp mắt / đóng miệng (chưa có mục Medic trong `CFG` của `toy_face_shapes.py`); mảnh viền đen ở cổ
+áo khi đầu ngửa; hai clip `..._taunt_surgeons_squeezebox_loop` / `..._time_out_therapy_loop` (file .anim, không có
+take trong FBX) chưa retarget; chưa chạy Play mode (Home và trận), chưa thử chuyển A/B lúc chạy thật.
+
+**Idle ở Home, không cầm vũ khí** (Tho, 28 Nov 2026: Home chỉ cần cho thấy nhân vật đang chọn, tạo dáng ngầu, không
+lộ khuyết điểm của các clip cầm súng)
+
+- Clip `home_idle` (`ToyCharacterBuilder.HomeIdleClip`) = take `stand_MELEE` đã bake, bỏ vũ khí (thế thủ quyền,
+  có sẵn nhịp chuyển động của clip gốc). `bake_all` chép nó vào `.clips.bin` dưới tên `home_idle`.
+- **KHÔNG tự dựng dáng bằng code.** Bản đầu (text `home_pose_lib` / `home_pose`: IK tay 2 khúc, hai tay chống hông,
+  ngón tay gập bằng code) bị Tho bác: "idle đang méo mó lộn xộn quá". Cổ tay xoắn, găng và ngón tay nhàu, vì code
+  không kiểm soát được độ xoắn của cẳng tay / bàn tay. Bàn tay phải lấy từ một take cũ (xoay ngón tay do animator
+  gốc làm). Muốn dáng khác: chọn một take cũ khác (taunt, menu...) rồi chỉ sửa nhẹ thân / đầu.
+- Khoanh tay hoặc tay lên cằm không với tới được trên model chibi (tay dài 61, đầu rộng 100).
+- Unity: `BuildRig` thấy clip `home_idle` thì tạo `<Rig>_Home.controller` (một state lặp; tham số và tên layer chép
+  từ controller trận để `SetTrigger("Menu")`, đổi vũ khí không báo lỗi) và gán `ToyProportions.showcaseController`.
+  Khi `showcase` bật, `ApplyShowcase()` đổi controller và ẩn vũ khí mỗi khung (`RemotePlayer.HideWeaponItem`).
+  Nhân vật không có clip này (Heavy, Demoman) giữ cách cũ.
+- Xem trong editor: `Preview(prefab, "", t, ..., baseState: "HomeIdle")` với `PreviewShowcase = true` (chạy qua đúng
+  controller Home). Chưa chạy Play mode.
+
+**Medic: tạm dừng (28 Nov 2026).** Sau idle Home thứ hai (thế thủ quyền) Tho trả lời "Không ổn. tạm dừng medic ở đây" và chuyển sang thử Pyro với Smart Topology (model Meshy 7, không phải N1) làm bản A. Tho không nói rõ chỗ nào không ổn. Chưa commit gì của Medic.
+
+## 11. Pyro: Smart Topology + Meshy 7 (28 Nov 2026)
+
+Tho yêu cầu thử sau khi tạm dừng Medic. Dựng xong trong Unity, Tho chưa duyệt. File: `blend/ToyPyro.blend`
+(ghi chú trong text `ToyPyro_notes`), prefab `TPS_Pyro_Toy`, menu `Tools/Characters/Build Toy Pyro (retargeted rig)`.
+
+**Tạo model**: tab Smart Topology (Meshy T2.5), một ảnh mặt trước (`meshy_api/pyro_front.png`), 30.000 đa giác,
+`Mô hình` = **Meshy 7** (không phải Meshy N1), texture 2K, Tư thế A: 15 credit. Kết quả 31.268 tam giác.
+
+**Khác với bản remesh (Medic)**: lưới Smart Topology gồm **nhiều mảnh rời** (Pyro: 18 mảnh — thân, đầu, phin lọc,
+mắt kính, 3 ống đạn, túi, dây đeo, bình khí). Lợi:
+
+- Tách / dời từng bộ phận được ngay. Tho thấy bình khí lệch một bên: dời 5 mảnh của bình về x = 0 rồi đẩy sát lưng
+  (đo khe theo từng lát z). Kiểm bằng ảnh nhìn từ sau và từ bên.
+- Weight theo mảnh: đầu + mặt nạ cứng theo `bip_head`, bình theo `bip_spine_2`, ống đạn `bip_spine_1`, túi
+  `bip_spine_0`; dây đeo chép weight của điểm thân gần nhất; chỉ thân (mảnh 0) phải chia theo vị trí. Đầu là quả cầu
+  úp lên cổ: không có đường nối cằm / cổ áo như Engineer, Medic.
+- Mã mảnh lưu ở thuộc tính đỉnh `island` (đếm sau khi weld 1e-5).
+
+Hại / lưu ý:
+
+- 799 cạnh hở, 47 vòng: `bmesh.ops.holes_fill` vá hết các lỗ; hai vòng lớn là dây đeo dạng tấm hở mặt sau (để vậy).
+  Mặt vá lấy UV của đỉnh biên nên có tam giác UV rất rộng: khi rasterize mặt nạ UV phải bỏ tam giác rộng hơn ~110 px,
+  nếu không mặt nạ phủ gần hết texture (texture xanh lần đầu gần như không đổi màu).
+- Chỉ một ảnh: mặt sau do Meshy đoán. Pyro đoán gần đúng, bình lệch; Medic đoán sai ba lô.
+- Tay rất ngắn, bàn tay chỉ có ngón cái + 3 mẩu ngón đã rời sẵn: xương index / middle / ring, pinky không dùng.
+
+**Không gian toạ độ (bẫy)**: `Pyro.fbx` nghỉ y-up, clip dựng thẳng z-up với `W` = đơn vị (như Engineer), NHƯNG
+TPS_Pyro phát clip trong không gian nghỉ (log Unity `prefab pose vs bind 0.0 deg`; Engineer là 90). Xuất như
+Engineer (`G` = Rx(+90)) thì `clip check` lệch 90°/hàng chục đơn vị. Sửa: nhân mọi khung clip và `check_old` với
+Rx(-90) trước khi ghi (`bake_all` của Pyro làm sẵn). Luôn đọc dòng `clip check` trước khi render.
+
+**Số liệu**: `K` 227,35 (hông cao 0,20 trên bàn chân), model cao 215,8, `root_scale` 0,4298, `gun_scale` 3,2,
+`SPINE` 3,38, `LEG_OFF` (14,6; 4,5; 0), vai (21,6; 4,5; 107,9), khuỷu (47,7; 8; 91,9), cổ tay (70,5; 4,5; 79,4).
+Giữ hai tay: PRIMARY `hold` 27,3, SECONDARY 19,8. 102 take, `left_miss` 0, `pull_max` 38,3 (`a_runNE_SECONDARY`).
+Clip cộng thêm: `jumpland_`, `AttackStand_`, `ReloadStand_`, `SECONDARYAttackStand`, `a_secondary_reload`,
+`layer_reload` (KHÔNG gồm `jumplandPose_`). Bản B: Decimate về 7.000. Không có `home_idle`: Home dùng anim cũ.
+
+**Còn thiếu**: `bodyElements` của TPS_Pyro (đầu, ba lô, lựu đạn, tay phải) chưa tách part riêng (item thay đầu / ba
+lô sẽ chồng lên); chưa chạy Play mode; chưa có kiểm tra viền (outline) cận cảnh.
+
+**Idle Home không vũ khí: CHỈ là thử nghiệm trên Medic.** Tho, 28 Nov 2026: "anim màn home vẫn giữ như cũ, lúc nãy
+chỉ làm với medic để test thôi". Nhân vật mới KHÔNG bake clip `home_idle`; Home phát clip cũ với vũ khí như trước
+(`ToyProportions.showcaseController` để trống). Cơ chế trong `BuildRig` / `ToyProportions` vẫn còn nhưng chỉ chạy khi
+file clip có `home_idle` (hiện chỉ Medic, đang tạm dừng). Pyro đã bỏ; file `ToyPyroRig_Home.controller` và
+`ToyPyroRig_Clips/ToyPyroRig_home_idle.anim` còn lại trong thư mục nhưng không được dùng.
+
+**Pyro sau khi Tho xem (28 Nov 2026)**: "bàn tay có vẻ đang lộn xộn. và dáng đứng hơi bị chu mông ra quá, bàn chân hơi
+mở (chữ v) ra quá".
+
+- Bàn tay: mẩu ngón chỉ dài ~12 đơn vị; gập cả 3 khớp thì cuộn thành cục. Giờ mẩu ngón chỉ theo khớp đầu, 60%
+  (`weights_pyro`, hằng `FINGER`), ngón cái chỉ theo `bip_thumb_0`. Ngón ngắn = ít khớp.
+- Chu mông: clip đứng gốc khuỵu (đùi ngả 28° về trước, cột sống 16°). Thân tròn + chân chỉ bằng 1/4 chiều cao thì cả
+  thân bị đẩy ra sau bàn chân. Sửa trong bake: `POSTURE_PYRO` (`pelvis_level` 1, `waist_relax` 1, `upper_back_keep`
+  0,15) và hook `make_legs` (text `legs_post`, tham số `post` của `bake_clip`): đùi / ống chân chỉ giữ 40% độ gập so
+  với tư thế nghỉ, thân nâng / hạ để bàn chân thấp hơn giữ nguyên độ cao. `POSTURE` mặc định KHÔNG đủ: nó không
+  đụng tới chân.
+- Chân chữ V: mỗi chân (cả chân, quay quanh trục đứng qua hông) xoay 70% về hướng trung bình của hai bàn chân. Không
+  so với hướng xương chậu: thế đứng gốc xoay cả hông ~35° nên một chân trước một chân sau.
+- Xem kết quả trong Blender không cần build: text `clip_view` (`apply_clip(tên, khung)` đặt ToyRig theo khung đã bake).
+- Sau chỉnh: `pull_max` 51,8 (`a_runN_PRIMARY`), ảnh chạy không thấy lỗi; chưa xem trong Play mode.
+
+**Pyro, lượt xem thứ hai của Tho (28 Nov 2026)**: "đang chân cao chân thấp, tay vẫn chưa được, thử không có anim ngón
+tay mà để bàn tay hơi nắm lại (như demoman trước đây)".
+
+- Bàn tay: BỎ anim ngón. Cả bàn tay cứng theo `bip_hand`; mẩu ngón được uốn sẵn trong lưới 50° quanh đường khớp
+  (`weights_pyro`: `CURL`, `KNUCKLE`), thành bàn tay nắm hờ. Với ngón ngắn / dính đây là lựa chọn mặc định; chỉ làm
+  xương ngón khi model có ngón dài rời hẳn. (Giảm còn một khớp ở lượt trước vẫn bị chê.)
+- Chân cao chân thấp: bản `make_legs` đầu chỉ giữ độ cao của bàn chân thấp hơn; clip gốc lại đứng trên bàn chân
+  nghiêng (mắt cá hai bên lệch ~2 đơn vị, hợp với bàn chân dài cũ). Giày của toy là khối ngắn nên một đế hở đất 3,4
+  đơn vị. Giờ: bàn chân chạm đất (mắt cá cách độ cao nghỉ < 1,5, tắt dần tới 6) được xoay phẳng, giữ hướng, mắt cá về
+  độ cao nghỉ; IK 2 khúc đưa từng bàn chân về đúng độ cao; không góc đế giày nào dưới sàn (`SOLES`). Kiểm bằng số:
+  đế giày thấp nhất mỗi bên sau khi áp khung đã bake (đứng: 0,32 / 0,00; chạy: không âm).
+
+**Pyro, lượt ba (28 Nov 2026)**: "bàn tay nắm hờ chưa ok lắm tôi thấy vẫn hơi nhăn nheo". Xoay phẳng mẩu ngón quanh đường
+khớp làm mặt lòng bàn tay gấp nếp. Đúng cách (đã dùng cho Demoman, `toy_pipeline.bend_fingers`): **cuộn phần đầu bàn
+tay quanh một hình trụ** nằm ngang dưới lòng bàn tay (cung tròn, mặt trong co đều), rồi làm mịn nhẹ. Tham số trong
+`weights_pyro`: `BEND_T0` 12, `BEND_R` 10, `BEND_MAX` 0,9 rad, `BEND_MID` -1,5, `SMOOTH_IT` 3, `SMOOTH_K` 0,35. Ngón cái
+để nguyên. Kiểm bằng ảnh cận từ dưới lòng bàn tay, từ bên và chéo trên, cả hai tay, TRƯỚC khi build. Đổi dáng bàn tay
+không cần bake lại clip (bàn tay cứng), chỉ cần weight -> bản B -> xuất -> build.
+
+**Pyro, lượt bốn (28–29 Nov 2026)**: Tho gửi ảnh Home: "dáng này súng đang xuyên vào thân".
+
+- Nguyên nhân 1: `selectionMenu_*` được bake một tay trong khi clip menu của Pyro cầm súng phun lửa bằng hai tay
+  (khoảng cách tay trái – `weapon_bone` cố định 25,2 suốt clip). Đo trước khi chọn một tay / hai tay cho clip menu.
+- Nguyên nhân 2 (chính, ở mọi clip hai tay): tay trái ngắn không với tới tay cầm trước qua cái bụng tròn, nên
+  `bake_clip` kéo cả súng về vai trái (`pull` 40–59 đơn vị) và lôi tay phải + thân súng vào trong bụng. Tham số mới
+  `max_pull` của `bake_clip` (Pyro: 8): giới hạn độ kéo, đẩy tay phải ra khỏi thân lại; đổi lại tay trái dừng trước
+  tay cầm (`left_miss` tới 40). Tăng `arm_radius` hay `hand_fix` KHÔNG giải quyết (bị bước hai tay ghi đè).
+- **Đo bằng số, không nhìn ảnh**: `ToyCharacterBuilder.GunInsideTorso` (in trong log của `Preview` khi có item):
+  số đỉnh của vũ khí nằm trong đường bao thân theo từng lát cao 3 cm và độ sâu lớn nhất. Thân = đỉnh skin chủ yếu
+  theo xương chậu / cột sống, bỏ các phụ kiện cứng (weight 1 trên `bip_spine_0/1/2`: bình khí, ống đạn, túi).
+  Chạy trên các clip đứng / chạy / menu ở vài thời điểm sau MỖI lần bake.
+- Kết quả Pyro: menu 2.455 đỉnh / 28 cm -> 0–2 đỉnh; shotgun 0 ở mọi clip đã đo; súng phun lửa còn chạm ở
+  `stand_PRIMARY` (~170 đỉnh, 10 cm, chỗ báng sát hông), `a_runW_PRIMARY` (13 cm) và nặng nhất `a_runS_PRIMARY`
+  (1.200–1.500 đỉnh, 15–18 cm): CHƯA sửa.
+- Thử nhanh thiết lập bake trên vài take: text `rebake_some` (`rebake(takes, **kw)`), khỏi bake cả 102 take.
+
+**Pyro, lượt năm (29 Nov 2026)**: "Bây giờ bị giật cục rồi, thôi cứ để như anim gốc đi".
+
+- Đã bỏ `max_pull` và trả clip menu về bake một tay (trạng thái trước lượt bốn). Hệ quả: súng lại xuyên thân ở Home
+  (3.882 đỉnh, 29 cm) — Tho chọn chuyển động gốc thay vì súng không xuyên. `max_pull` vẫn còn trong `bake_clip`
+  (mặc định tắt); muốn dùng lại phải làm mượt theo thời gian trước (giới hạn kéo + lần đẩy thứ hai tính theo từng khung).
+- Chỗ giật NẶNG HƠN nằm ở hook chân `make_legs` trên các clip chạy (có từ lượt hai, tôi không đo nên không thấy):
+  hông nhảy 44 -> 65 đơn vị trong một khung, gia tốc hông 16 so với 2 của clip gốc. Giờ hook chỉ chạy trên clip đứng
+  tại chỗ (`STAND_ONLY = ('stand_', 'selectionMenu')` trong `bake_all`); clip chạy / nhảy / taunt giữ chân gốc.
+- **Kiểm độ mượt sau MỖI lần bake**: với mỗi clip không cộng thêm, lấy sai phân bậc hai theo khung của vị trí
+  `bip_pelvis` (và tay, chân) trong `.clips.bin`, so với clip gốc. Sau khi sửa: trung vị tỉ số 1,0, lớn nhất 2,3
+  (`selectionMenu_Anim01`). Ảnh tĩnh không bao giờ cho thấy giật.
+
+## 12. Pyro, model thứ hai theo concept mới của Tho (29 Nov 2026)
+
+Tho gửi concept khác (tay chân dài hơn, thân thon, đầu nhỏ hơn): "Làm lại pyro với concept này, tôi nghĩ nó sẽ dễ dàng
+bake lại anim cũ hơn". Đúng như vậy. File `blend/ToyPyro2.blend` (ghi chú `ToyPyro2_notes`), xuất `ToyPyro2Rig.*`,
+menu `Tools/Characters/Build Toy Pyro 2 (retargeted rig)`; prefab vẫn là `TPS_Pyro_Toy` (ghi đè bản đầu; bản đầu
+dựng lại được bằng menu cũ, hai menu ghi cùng một prefab). Tho chưa duyệt.
+
+- Tạo: Smart Topology + Meshy 7, 30k, 15 credit, ảnh `meshy_api/pyro2_front.png` (Tho đổi sang ảnh nét hơn trước khi
+  tạo). 31.515 tam giác. Lần này chỉ 6 mảnh: đầu + thân + dây + tay + chân DÍNH LIỀN, rời chỉ có phin lọc bên, 3 ống
+  đạn, túi. Weight đầu theo vị trí (trên cổ z 119–126 + phần mặt nạ thòng trước cổ).
+- **Bình khí lấy từ model Pyro GỐC** (`backpack_bodygroup` của `Pyro.fbx`), không phải bản Meshy — Tho yêu cầu. Trong
+  Blender: `RTank`, căn giữa, x/y x2,7, z x2,0, áp vào lưng, cứng theo `bip_spine_2`, part `ToyTank`. Trong Unity:
+  `BuildRig(..., materialsFrom: {"ToyTank": "backpack_bodygroup"})` cho part dùng material + màu đội của renderer
+  cũ (UV của nó là texture cũ); `bodyElementParts = { null, "ToyTank" }` để nó là `bodyElements[1]` (ba lô) — phần tử
+  `null` = không có part. Cách này dùng được cho mọi món lấy từ model gốc.
+- Bàn tay: model đã có 4 ngón + ngón cái ở dáng nắm hờ tự nhiên: để NGUYÊN, cứng theo `bip_hand`, không uốn (uốn thử
+  chỉ làm nhăn), không anim ngón.
+- Bake như chuẩn, gần chuyển động gốc nhất: `POSTURE` mặc định, không hook chân, không `max_pull`; clip menu hai tay.
+  `K` 189,46, cao 180,1, `root_scale` 0,5149, `gun_scale` 2,7 (tỉ lệ súng 1,39).
+- Số đo so với model đầu (cùng anim gốc): súng trong thân ở Home 292 đỉnh / 18,8 cm (model đầu 3.882 / 29 cm), đứng
+  51 đỉnh / 7 cm, shotgun đứng 0. Độ mượt: trung vị tỉ số gia tốc hông 1,0; lớn nhất 4,9 (`a_jumpstart_SECONDARY`).
+- Lỗi lưới phải soi từ SAU: một khe hở nhỏ + mặt lộn chiều ở sau gáy hiện thành vệt đen (camera trận nhìn từ sau /
+  trên). Vá bằng `triangle_fill` trên các cạnh hở trong vùng, lật pháp tuyến ra ngoài.
+- Còn thiếu: 3 `bodyElements` còn lại (đầu, lựu đạn, tay phải); súng phun lửa còn lấn thân ở Home và khi chạy
+  (10–19 cm); chưa chạy Play mode.
+
+**Pyro 2: CẤT LẠI (29 Nov 2026).** Tho: "lưu pyro này và các phần cần làm tiếp vào 1 chỗ nào đấy rồi quay lại pyro đầu
+tròn trước đây". Game đang dùng lại Pyro ĐẦU (mục 11): `TPS_Pyro_Toy.prefab` = build từ `ToyPyroRig`.
+
+Pyro 2 nằm ở:
+- Prefab: `Assets/Art/Characters/ToyDemo/TPS_Pyro_Toy_v2.prefab` (bản sao; game không nạp vì tên không phải
+  `TPS_Pyro_Toy`). Lưới, clip, controller, texture: `ToyPyro2Rig_*`, `ToyPyro2Rig_Clips/`, `ToyPyro2_red/blue.*`.
+- Blender: `Tools/CharArt/blend/ToyPyro2.blend` (text `ToyPyro2_notes`). Xuất: `Tools/CharArt/export/ToyPyro2Rig.*`.
+- GLB: `Meshy_AI_Little_Pyro_20261128_texture.glb`; ảnh đầu vào `meshy_api/pyro2_front.png`.
+- Dùng lại: menu `Tools/Characters/Build Toy Pyro 2 (retargeted rig)` (ghi đè `TPS_Pyro_Toy`; muốn về bản đầu thì
+  chạy `Build Toy Pyro`). Trước khi ghi đè, kiểm bản đang dùng là bản nào: bản 2 có renderer `ToyTank`.
+
+Việc còn lại của Pyro 2, theo thứ tự:
+1. Tho xem trong Play mode (Home + một trận) — chưa ai xem nó chạy.
+2. Súng phun lửa còn lấn thân: Home 292 đỉnh / 18,8 cm, `a_runN_PRIMARY` tới 14,8 cm, `a_runW_PRIMARY` 12,7 cm,
+   `selectionMenu_Anim01` 18,6 cm. Muốn sửa phải làm MƯỢT theo thời gian (`max_pull` từng khung đã gây giật).
+3. `a_jumpstart_SECONDARY`: gia tốc hông gấp 4,9 lần clip gốc ở một khung — xem lúc bật nhảy với shotgun.
+4. `bodyElements` còn thiếu: [0] đầu, [2] lựu đạn (3 ống đạn là mảnh rời 2 / 4 / 5: tách part dễ), [3] tay phải.
+5. Bình khí gốc: kiểm tỉ lệ / vị trí bằng mắt của Tho (x/y x2,7, z x2,0); màu đội xanh lấy từ material cũ.
+6. Viền (outline) cận cảnh bản A, nhất là cổ áo đứng và quanh mặt nạ; 97 cạnh hở còn lại (dây đeo, cổ).
+7. Chưa có kiểm tra bản B trong trận (7.000 tam giác) ngoài một ảnh nhìn từ trên.
+
+## 13. QUY TẮC: đặt khớp theo TỈ LỆ XƯƠNG so với model gốc (cách của Demoman) — 29 Nov 2026
+
+Tho, 29 Nov 2026: "check lại cách làm anim của demoman ... đặc biệt phần cầm vũ khí, dáng đứng, trước đây tôi đã bảo
+dùng cách đo tỉ lệ xương model mới so với model gốc để làm lại anim cho phù hợp cho demoman, có phải vì thế mà nó
+chuẩn không, nếu đúng hãy lưu vào quy tắc làm". Trả lời: đúng, phần lớn là vì thế. Đây là quy tắc bắt buộc từ nay.
+
+**Vì sao.** `bake_clip` giữ nguyên góc xoay của clip gốc và chỉ co giãn các đoạn xương theo tỉ lệ mới/cũ. Clip gốc
+chỉ "khớp" (hai tay gặp nhau trên súng, chân đứng đúng) khi các tỉ lệ đó gần bằng nhau giữa các bộ phận. Demoman
+được dựng bằng cách đo: bộ xương CŨ được co giãn theo từng vùng cho vừa model (bảng `S` trong `ToyDemoman_notes`),
+khớp nằm ở chỗ bộ xương cũ rơi vào, không phải ở tâm các khối lưới. Từ Engineer tôi đổi sang "bảng khớp tường minh"
+(đo vị trí trên lưới, mục 9 ghi là "nhanh hơn, nên dùng từ nay") — đó là chỗ lệch khỏi cách của Demoman.
+
+Hệ số mới/cũ của từng đoạn (đo từ `rig_rest` / `old_rest` trong các file `.json`):
+
+| Đoạn | Demoman | Heavy | Engineer | Medic | Pyro 1 (trước khi sửa) | Pyro 2 |
+|---|---|---|---|---|---|---|
+| Cột sống hông–cổ | 2,65 | 2,14 | 2,33 | 3,91 | 3,38 | 3,18 |
+| Cánh tay trên | 2,36 | 1,66 | 1,68 | 2,42 | 2,24 | 2,02 |
+| Cẳng tay | 1,53 | 1,11 | 1,56 | 2,61 | 2,27 | 2,19 |
+| Bàn tay → khớp ngón | 2,02 | 2,32 | 2,41 | 2,35 | **3,39** | 2,34 |
+| Đùi / ống chân | 1,13 | 1,26 | 1,00 | 1,00 | 1,00 | 1,00 |
+| Rộng vai | 2,39 | 1,55 | 1,83 | **4,18** | 2,29 | 2,00 |
+| Rộng hông | 2,38 | 2,15 | 2,72 | 2,29 | **3,69** | **3,48** |
+| Tay / nửa vai (gốc → mới) | 2,53 → 2,09 | 2,31 → 2,10 | 2,47 → 2,19 | 2,82 → **1,70** | 2,68 → 2,64 | 2,68 → 2,81 |
+
+Demoman: vai và hông cùng hệ số (2,39 / 2,38), khớp ngón theo hệ số của tay (2,0), các hệ số phần thân trên nằm gọn
+trong 1,5–2,7. Các nhân vật sau có chỗ lệch hẳn (in đậm): hông Pyro rộng gấp 3,7 trong khi vai 2,3; khớp ngón Pyro
+3,4; vai Medic 4,2 làm tay chỉ còn 1,7 lần nửa vai (cầm súng hụt).
+
+**Cách làm (mỗi nhân vật, TRƯỚC khi weight và bake):**
+
+1. Đo đoạn xương cũ trên `ToyArm` và chỗ tương ứng trên model, lập bảng hệ số như trên, in ra và ghi vào
+   `Toy<Name>_notes`.
+2. Chọn một hệ số bề ngang chung cho **vai và hông** (lấy theo vai sau khi đã dời khớp vai vào trong để tay / nửa vai
+   ≈ tỉ lệ gốc, mục 3 bước 2). Khớp hông đặt theo hệ số đó, KHÔNG đặt vào tâm ống chân của lưới.
+3. Khớp gốc ngón (`FJ[0]`), `weapon_bone` và các xương con của bàn tay theo hệ số của cánh tay, không theo chỗ ngón
+   bắt đầu trên lưới. Weight ngón vẫn theo hình học của lưới.
+4. Cánh tay trên và cẳng tay: giữ tỉ lệ giữa hai đoạn gần gốc nếu lưới cho phép (khuỷu đặt theo tỉ lệ, không theo
+   nếp tay áo).
+5. Hệ số nào lệch quá ~20% so với các đoạn cùng nhóm mà lưới không cho sửa (thân quá to, tay quá ngắn) thì **báo Tho
+   trước khi bake**: đó là vấn đề của concept, không bake nào cứu được (Pyro 1, Medic).
+6. Bake bằng thiết lập chuẩn như Demoman: `posture=POSTURE` mặc định, hai tay theo tag (`PRIMARY`, `SECONDARY`,
+   `selectionMenu`), clip cộng thêm `additive=True`, không hook riêng cho từng nhân vật. Mọi chỉnh sửa theo từng khung
+   thêm vào sau (hook chân, `max_pull`) đều đã gây giật hoặc bị Tho bác.
+7. Sau bake vẫn đo: độ mượt so với clip gốc, súng trong thân (`GunInsideTorso`), đế giày.
+
+Chưa kiểm chứng bằng thí nghiệm tách riêng từng yếu tố: kết luận dựa trên bảng hệ số và trên việc Demoman / Heavy
+(dựng theo cách đo) là hai bản Tho đã duyệt. Model Demoman cũng có dáng gần nhân vật gốc hơn (chân dài hơn: đùi x1,13).
+
+## 14. Pipeline tự động `toy_auto.py` (chạy đêm 29 Nov 2026, cả 9 nhân vật)
+
+Chi tiết từng nhân vật, số liệu và việc Tho cần xem: `Tools/CharArt/NIGHT_RUN.md`. Cách chạy một nhân vật ở mục "Cách
+chạy một nhân vật" của file đó (Blender: `setup` -> `rig` -> `bake` -> `finish`; Unity: `ToyNightRun.BuildNew` /
+`CheckNew`). Bài học thêm:
+
+- Sau `read_homefile` phải là lần gọi MCP riêng rồi mới import FBX. `toy_retarget` được giữ trong
+  `bpy.app.driver_namespace['rt']`: sửa file đó thì `pop('rt')` trước khi bake.
+- `export_toy` chỉ nhận tam giác: sau mọi thao tác cắt lưới (`cut_back`) phải tam giác hoá, nếu không lưới A vỡ gai.
+- Meshy vẫn sinh ba lô dù ảnh đã xoá bình: Pyro dính liền lưng (`cut_back`), Medic là các mảnh rời (`drop_islands`).
+- Cẳng tay to áp hông (Heavy): khoảng cách bề mặt từ ngón tay tới bụng ngắn, bụng và dây đạn đi theo tay ->
+  `rig(cls, tube=True)` (đi trong ống quanh trục tay; bán kính tay đo theo bề dày trước-sau).
+- Mảnh rời trùm xuống chân (quần Sniper) phải weight theo vị trí, không gán cứng vào hông.
+- Súng đi theo `weapon_bone_L` (medigun): `bake(cls, left_gun_tags=('SECONDARY',), hose_attach=(x, y, z))`.
+- Bảng ghép súng với bộ clip: Demoman sticky = PRIMARY, phóng lựu = SECONDARY; Spy súng lục = SECONDARY.
+- Texture xanh: màu da đọc ở đầu rồi chừa ra (`skin_guard`); nhân vật có mặt nạ đỏ (Spy) thì `keep_bones=()`,
+  `keep_rigid=False` và hue hẹp.
+- Prefab cũ lưu scale xương (`TPS_Demoman` `bip_spine_1` 1,5): phép kiểm clip phải bỏ scale đó (đã sửa trong `BuildRig`).

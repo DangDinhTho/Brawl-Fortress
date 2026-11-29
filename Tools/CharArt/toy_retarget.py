@@ -138,7 +138,7 @@ def torso_profile(parts, z0=44.0, z1=100.0, dz=4.0, nt=36, bones=("bip_pelvis", 
 
 def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, reach=0.97, lift=1.5, posture=None,
               additive=False, torso=None, arm_radius=(10.0, 9.0, 8.5, 7.0), max_push=(16.0, 18.0), max_gun=6.0,
-              hold_reach=0.93):
+              hold_reach=0.93, hand_fix=None, post=None, max_pull=None, left_gun=False):
     """Returns (frames, stats): frames is float32 [frame, exported bone, 12] = the bone's 3x4 matrix in the RAW
     armature space, in the order of export_bones(rig).
 
@@ -146,7 +146,16 @@ def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, rea
     against the clip's first frame, bone by bone in the parent's space, so the bake must leave those differences as
     the old clip has them: the old local rotations, the old local moves scaled to the new bone lengths, and nothing
     that depends on the pose (no posture, no hand IK, no gun placement, no floor guard). Its absolute pose means
-    nothing, in the old clip either."""
+    nothing, in the old clip either.
+
+    hand_fix: callable(pos, R) -> {side: shift of that wrist, or (shift, 3x3 world rotation of the hand)}, for a hand the clip puts where the toy's body is (a
+    wrench shouldered next to a head that is now twice as wide). Called once per frame before the gun / torso
+    steps; the arm reaches the shifted wrist by IK and the hand keeps the clip's orientation.
+
+    post: callable(O, R, pos), called once per frame right before the frame is written (not on additive clips). O =
+    the old clip's bone matrices (upright space), R / pos = the new world rotations and positions, changed in place.
+    For bones the general rules cannot place: the Medic's medigun hose (joint_hose01-05 hang off weapon_bone_L and
+    must run from the gun to the toy's backpack)."""
     if additive:
         two_handed = False
         posture = None
@@ -439,6 +448,15 @@ def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, rea
             rec[(side, "H")][fi] += chest.T @ (pos[hd] - start)
             return pos[hd] - start
 
+        if hand_fix and not additive:
+            for side, fix in hand_fix(pos, R).items():
+                shift, turn_hand = fix if isinstance(fix, tuple) else (fix, None)
+                if turn_hand is not None:  # the hand, its fingers and what it holds turn together (world rotation)
+                    for x in subtree("bip_hand_" + side):
+                        R[x] = turn_hand @ R[x]
+                    fk(fixed)
+                if np.linalg.norm(shift) > 0.05:
+                    solve(side, pos["bip_hand_" + side] + np.array(shift, dtype=float))
         if two_handed and "weapon_bone" in O:
             Rg = R["weapon_bone"]
             pw_old = O["weapon_bone"][:3, 3]
@@ -470,7 +488,16 @@ def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, rea
                     flat = np.linalg.norm(level)
                     slide = level * (1 - np.sqrt(can * can - rise * rise) / flat) if (can > abs(rise) and flat > 1e-6) else away * (1 - can / far)
                     slide = slide * w
+                    if max_pull is not None:
+                        # a fat body with short arms (the Pyro): pulled all the way to the left arm's reach (40-59
+                        # units) the gun and the right hand ended up inside the belly. The pull is capped, the right
+                        # hand is cleared of the torso again, and the left hand stops short of its grip instead.
+                        n_slide = np.linalg.norm(slide)
+                        if n_slide > max_pull:
+                            slide = slide * (max_pull / n_slide)
                     solve("R", pos["bip_hand_R"] - slide)
+                    if max_pull is not None and torso:
+                        clear("R")
                     stats["pull_max"] = max(stats["pull_max"], float(np.linalg.norm(slide)))
                     wrist_l = left_target()
                 wrist_l = pos["bip_hand_L"] + (wrist_l - pos["bip_hand_L"]) * w
@@ -522,7 +549,8 @@ def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, rea
             pivot = knuckles("R") - Rg @ (g["R"] * gun_scale)
             fixed["weapon_bone"] = pivot
             for n in bones:
-                if n.startswith("weapon_bone") and n != "weapon_bone" and n in O and parent[n] == "bip_hand_R":
+                # left_gun: the gun's mesh rides weapon_bone_L (the Medic's medigun): that bone belongs to the gun too
+                if n.startswith("weapon_bone") and n != "weapon_bone" and n in O and (parent[n] == "bip_hand_R" or (left_gun and parent[n] == "bip_hand_L")):
                     fixed[n] = pivot + (O[n][:3, 3] - pw_old) * gun_scale
             fk(fixed)
         elif torso:
@@ -531,6 +559,8 @@ def bake_clip(anim, action, rig, rest, gun_scale, two_handed=True, hold=0.0, rea
         if torso:
             stats["clear_max"] = max(stats.get("clear_max", 0.0), float(np.linalg.norm(pos["bip_hand_R"] - (pos0["bip_hand_R"] + bump))))
         stats["foot_min"] = min(stats["foot_min"], float(min(pos["bip_foot_L"] @ UP, pos["bip_foot_R"] @ UP)))
+        if post and not additive:
+            post(O, R, pos)
         for bi, n in enumerate(out_bones):
             m = np.eye(4)
             m[:3, :3] = R[n]
