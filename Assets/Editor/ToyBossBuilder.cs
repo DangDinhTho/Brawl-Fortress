@@ -24,6 +24,38 @@ public static class ToyBossBuilder
     public static string BuildHale() =>
         Build(OutDir + "/Hale/ToyHale.fbx", "Assets/Resources/Characters/Boss/Boss_Hale.prefab", OutDir + "/Boss_Hale_Toy.prefab", "ToyNHale");
 
+    [MenuItem("Tools/Characters/Build Toy Yeti Boss")]
+    public static void BuildYetiMenu() => Debug.Log(BuildYeti());
+
+    public static string BuildYeti() =>
+        Build(OutDir + "/Yeti/ToyYeti.fbx", "Assets/Resources/Characters/Boss/Boss_Yeti.prefab", OutDir + "/Boss_Yeti_Toy.prefab", "ToyNYeti");
+
+    /// <summary>The boss's materials (red / blue: the same Meshy texture, a boss has no team colour), made the first
+    /// time from the Hale's (FlatKit outline), the textures imported with the Hale texture's settings.</summary>
+    static Material BossMaterial(string textureName, string team)
+    {
+        string matPath = OutDir + "/" + textureName + "_" + team + ".mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (mat != null) return mat;
+        string texPath = OutDir + "/" + textureName + "_" + team + ".png";
+        var imp = (TextureImporter)AssetImporter.GetAtPath(texPath);
+        var tmplImp = (TextureImporter)AssetImporter.GetAtPath(OutDir + "/ToyNHale_red.png");
+        if (imp == null) return null;
+        if (tmplImp != null)
+        {
+            var s = new TextureImporterSettings(); tmplImp.ReadTextureSettings(s); imp.SetTextureSettings(s);
+            imp.maxTextureSize = tmplImp.maxTextureSize;
+            foreach (string p in new[] { "Android", "iPhone", "Standalone" })
+                imp.SetPlatformTextureSettings(tmplImp.GetPlatformTextureSettings(p));
+            imp.SaveAndReimport();
+        }
+        var template = AssetDatabase.LoadAssetAtPath<Material>(OutDir + "/ToyNHale_red.mat");
+        mat = new Material(template) { name = textureName + "_" + team };
+        mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(texPath));
+        AssetDatabase.CreateAsset(mat, matPath);
+        return mat;
+    }
+
     /// <summary>Generic import of the toy FBX (no avatar): mesh, bind poses and skeleton as Blender made them. A Humanoid
     /// IMPORT was tried: the importer rescales the avatar's skeleton by the FBX's units (x45) and the hips flew 28 m up;
     /// the avatar is built in Build from the saved prefab instead.</summary>
@@ -200,8 +232,8 @@ public static class ToyBossBuilder
             Object.DestroyImmediate(oldSkeleton.gameObject);
 
             // materials (one texture: a boss has no team colours) and team colour component
-            var red = AssetDatabase.LoadAssetAtPath<Material>(OutDir + "/" + textureName + "_red.mat");
-            var blue = AssetDatabase.LoadAssetAtPath<Material>(OutDir + "/" + textureName + "_blue.mat");
+            var red = BossMaterial(textureName, "red");
+            var blue = BossMaterial(textureName, "blue");
             body.sharedMaterials = new[] { red };
             body.updateWhenOffscreen = true;
             var mdc = body.GetComponent<MeshDynamicColor>() ?? body.gameObject.AddComponent<MeshDynamicColor>();

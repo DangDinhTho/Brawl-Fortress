@@ -1523,5 +1523,25 @@ never turn the item to fit the hand; turn the hand. Check the barrel direction i
 - Load: `ToyCharacters.LoadBoss(class)` (TF2Boss) đọc entry boss trong `ToyCharacterSet` (Update Toy Character Set thêm
   entry cho mọi enum > END_CHARACTER có `ToyDemo/Boss_<Name>_Toy.prefab`); switch Old Characters cũng áp dụng.
 - Đã kiểm (editor, SampleAnimation cạnh Hale cũ): Idle, Jog, Punch1/3, GroundPunch, Victory2, Fall đúng tư thế
-  (`preview/hale_toy_clips.png`). Toy thấp hơn: đầu 2.04 m (cũ 2.46 m, cùng root scale 1.25). Nắm đấm khi thủ thế sát / chạm
+  (`preview/hale_toy_clips.png`). Toy thấp hơn: đầu 2.04 m (cũ 2.46 m, cùng root scale 1.25): Tho giữ kích thước này. Nắm đấm khi thủ thế sát / chạm
   mặt (tay chibi ngắn, đầu to). Chưa chạy trong một trận Boss Battle thật.
+
+### 17.1 Boss Yeti toy (30 Nov 2026) — cùng quy trình Hale
+- Concept: images/44.webp -> `meshy_api/new_yeti.png` (vuông, nền trắng). Meshy: Smart Topology, Meshy 7, 30000 (15 credit)
+  -> `Meshy_AI_Frostfang_Titan_20261130_texture.glb` (31.4k tam giác). Không LOD.
+- Blender (`blend/ToyNYeti.blend`): `ta.setup('Yeti', glb, fbx=Assets/Models/Hale/Yeti/Yeti.fbx)` (xương `bip_*` như Hale),
+  rồi `ta.rig('Yeti', neck_h=0.655, tube=True, overrides={elbow:[46,8,73], wrist:[47,3,49], tip:[45,0,33]})`,
+  `tf.stage_weights('Yeti', tube=True, poses=(), neck_band=(92,114))`, chuyển trọng số đầu ra ngoài elip quanh đầu
+  (x/21, (y+9)/19, dưới z 122) sang `bip_spine_3`, `tf.soften_seams(rings=2, iters=6)`.
+- Bẫy của Yeti (đầu thụt giữa vai, tay dài):
+  - Cổ tự động (0.764) nằm ngang mắt: mặt + râu theo cổ / ngực, mặt bị kéo méo. neck_h 0.655 (ngang cằm) thì đầu lại ăn
+    luôn lớp lông vai (vai cao hơn cằm): elip quanh đầu trả phần vai về ngực.
+  - `measure` lấy "tip" = điểm xa nhất theo x = mép lông cẳng tay chìa ra, không phải nắm đấm: cổ tay rơi vào giữa cẳng tay,
+    cả ống lông cẳng tay theo xương bàn tay (bàn tay phải gập thành tấm dẹt). Đặt elbow / wrist / tip bằng `overrides`
+    theo lát cắt của cánh tay (nắm đấm z 32-48).
+- Xuất `Assets/Art/Characters/ToyDemo/Yeti/ToyYeti.fbx` như Hale với k = 2.03 / M.height (2.03 = chiều cao Yeti cũ 3.05 m /
+  root scale 1.5; Hale: 2.1 = 2.63 / 1.25), apply scale, export, revert. Texture `ToyNYeti_red/blue.png` (cùng một ảnh).
+- Unity: `Tools/Characters/Build Toy Yeti Boss` (`ToyBossBuilder.BuildYeti`; vật liệu `ToyNYeti_*.mat` tạo lần đầu từ
+  `ToyNHale_red.mat`, texture lấy setting của texture Hale), rồi Update Toy Character Set (entry `yeti`).
+- Đã kiểm (editor, SampleAnimation cạnh Yeti cũ, 12 clip: `preview/yeti_toy_clips.png`): tư thế đúng, tham chiếu / ragdoll
+  (11 collider, 10 joint) như prefab cũ. Chưa chạy trong trận Boss Battle; chưa xem trên điện thoại.

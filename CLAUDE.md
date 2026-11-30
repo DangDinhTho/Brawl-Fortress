@@ -236,7 +236,12 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   `Resources/Characters/Boss/Boss_Hale.prefab` (bone references and ragdoll moved by name), then an avatar built on the saved
   prefab with the old avatar's mapping and its T-pose (`PoseLikeSource`: the toy stands in an A-pose). `TF2Boss` loads it
   through `ToyCharacters.LoadBoss` (ToyCharacterSet entry, added by Update Toy Character Set). Checked: clips side by side
-  with the old Hale in the editor. Not yet seen in a Boss Battle match.
+  with the old Hale in the editor. Smaller than the old Hale (head 2.04 m vs 2.46 m): Tho keeps that size. Not yet seen in
+  a Boss Battle match.
+- **Toy Yeti boss** (30 Nov 2026, guide §17.1): `ToyDemo/Boss_Yeti_Toy.prefab` the same way (`Tools/Characters/Build Toy Yeti
+  Boss`, FBX `ToyDemo/Yeti/ToyYeti.fbx`, rig from `Assets/Models/Hale/Yeti/Yeti.fbx`). The Yeti's sunk head and long arms
+  needed a hand-set neck and arm joints in Blender (guide). Checked: 12 clips side by side with the old Yeti in the editor.
+  Not yet seen in a Boss Battle match.
 
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
