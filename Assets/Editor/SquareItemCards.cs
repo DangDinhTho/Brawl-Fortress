@@ -195,6 +195,25 @@ public static class SquareItemCards
                 Card(s.gameObject, s.icon, s.txtName, null, null, null, round, size);
                 n++;
             }
+            // the panel's flat brown-grey TF2 background -> the blue Background_06 of the other popups (Tho, 30 Nov 2026);
+            // the class name and the dotted line go white
+            var panel = root.GetComponentInChildren<LoadoutSlotsPanel>(true);
+            var blue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/GUI PRO Kit - Casual Game/ResourcesData/Sprite/Demo/Demo_Background/Background_06.png");
+            if (panel != null && blue != null)
+            {
+                foreach (var img in new[] { panel.GetComponent<Image>(), panel.transform.Find(panel.name + "_SafeAreaBleed")?.GetComponent<Image>() })
+                {
+                    if (img == null) continue;
+                    img.sprite = blue; img.type = Image.Type.Sliced; img.color = Color.white;
+                }
+                var line = panel.transform.Find("Line");
+                if (line)
+                {
+                    var li = line.GetComponent<Image>(); if (li) li.color = new Color(1, 1, 1, 0.55f);
+                    foreach (var t in line.GetComponentsInChildren<Text>(true)) t.color = Color.white;
+                }
+                grid += ", panel blue";
+            }
             PrefabUtility.SaveAsPrefabAsset(root, path);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }

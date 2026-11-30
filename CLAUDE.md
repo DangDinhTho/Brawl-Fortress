@@ -243,6 +243,22 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   needed a hand-set neck and arm joints in Blender (guide). Checked: 12 clips side by side with the old Yeti in the editor.
   Not yet seen in a Boss Battle match.
 
+## Item icons and square item cards (30 Nov 2026)
+- Workshop item icons (`Resources/WorkShop/ItemIcon`, ItemIconAtlas) are Tho's redrawn TILES: each item on its own
+  rounded square with a coloured background (cut from his 6 pages by `Tools/IconSheet/icon_sheet.py cut_tiles`; old
+  icons in `Tools/IconSheet/backup_*`). Class avatars (`GUIComplete/class_portraits` + `GUIComplete/hud_org/class_*red|blue`)
+  come from his 3 sheets (`Tools/IconSheet/avatar_cut.py`).
+- `Tools/UI/Square Item Cards` (Assets/Editor/SquareItemCards.cs, re-runnable) restyles the card templates of
+  PopupWorkShop (156), PopupCrafting (150), PopupInventory (150) and the 8 loadout slots of PopupLoadout (108): dark
+  rounded backing (`Assets/UI/ItemCard/RoundRect.png`), drop shadow, the tile filling a rounded Mask, the name on a dark
+  band at the bottom, key price top-left, status / quantity top-right, square grid cells; the selection highlight is a
+  yellow ring (`RoundRing.png`) put on top of the clicked card (`UIWorkShopItem` / `UICraftingItem.OnClickItem` use
+  `SetParent(transform, false)`; `parent =` kept the old world scale). It also replaced the old Mann Co. key picture
+  `GUIComplete/backpack/GK.png` (every Gold Key price) with the resource bar's `Icon_Key_Gold` (old one in
+  `Tools/IconSheet/key_backup`). Checked in Play mode (Home -> workshop, crafting, backpack, loadout). Not changed: the
+  trading list, reward / crate popups. The loadout panel's brown TF2 background is now the blue Background_06 of the
+  other popups (class name and dotted line white), also done by the same menu.
+
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
   levels in Resources/Buildables/Sentry.prefab) aims the pitch bone at the target's point at the barrel's own height,
