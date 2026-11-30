@@ -68,7 +68,7 @@ public static class ToyCharacterBuilder
             var rp = go.GetComponent<RemotePlayer>();
             var fit = ItemFit(go, c);
             log.Append(fit.Length).Append(" fits  ");
-            list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go, skeleton = rp != null && rp.remoteBone != null ? rp.remoteBone.name : "", itemFit = fit });
+            list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go, skeleton = rp != null && rp.remoteBone != null ? rp.remoteBone.name : "", itemFit = fit, oldBody = OldBodyNames(go, c) });
         }
         set.characters = list.ToArray();
         EditorUtility.SetDirty(set);
@@ -103,6 +103,16 @@ public static class ToyCharacterBuilder
             fits.Add(new ToyCharacterSet.BoneFit { bone = kv.Key, offset = t.center - Vector3.Scale(s, o.center), scale = s });
         }
         return fits.ToArray();
+    }
+
+    /// <summary>The old class prefab's body renderers (no LODs) that are also inside the toy prefab.</summary>
+    static string[] OldBodyNames(GameObject toyPrefab, TF2Class c)
+    {
+        var oldPrefab = Resources.Load<GameObject>("Characters/TPS/TPS_" + c);
+        if (oldPrefab == null) return new string[0];
+        var inToy = new HashSet<string>(toyPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Select(r => r.name));
+        return oldPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(false)
+            .Where(r => !r.name.Contains("_lod") && !r.name.StartsWith("Toy") && inToy.Contains(r.name)).Select(r => r.name).ToArray();
     }
 
     static Dictionary<string, Bounds> PartBounds(IEnumerable<SkinnedMeshRenderer> renderers)

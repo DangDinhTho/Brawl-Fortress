@@ -211,9 +211,24 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   3-97 % vertex bounds in the bone's rest space, ratio clamped 0.6-5, x1.06 so the item sits just outside), computed by
   `Tools/Characters/Update Toy Character Set` from the old body renderers still inside each toy prefab (switched off) vs
   `ToyBody`. `AlignBones.Setup(bone, fitToToy)` applies it; `RemotePlayer.Equipt` passes `slot < ItemType.WEAPON`
-  (cosmetics only; weapons keep `toyScale`). Re-run the menu after rebuilding a toy body. Checked in editor renders
-  (Home detail mesh and match LOD): head items (helmets, hats, caps) fit well; boots fair; clothes over the body (coats,
-  kilt) mostly hidden / clash with the clothes painted on the toy; a long strap bag hangs low. Not seen in Play mode.
+  (cosmetics only; weapons keep `toyScale`). Re-run the menu after rebuilding a toy body.
+  Then `ToyItemFitter` (Assets/Scripts/Equipment, called from `AlignBones.Setup`) reshapes the item mesh in the toy body's
+  rest space (bind poses, pose-independent; one fitted copy per (class, item mesh), cached for the session; the character
+  is not touched): (1) each vertex is carried with its nearest OLD body surface point, projected along that point's
+  normal onto the TOY surface (keeps the item's distance to the body: coats stay thick), moves smoothed over the item;
+  (2) faces turned outwards that are still inside / closer than `Margin` (0.008 x body height) go out along the toy
+  normal; (3) toy vertices poking through between item vertices push the nearest item vertex out; (4) rigid HEAD items
+  (bones under `bip_head`) skip (1) (it bent hats, dark inside faces showed) and instead grow evenly about the toy head
+  centre (60th percentile of what they need, at most x1.25). "Height" = the toy body mesh's LONGEST bounds side (the mesh
+  lies along any axis; using y made everything tiny and slow). Lookups: a coarse nearest-point field (0.035 h cells,
+  0.2 h padding) + fine buckets (0.02 h) for exact near answers. Needs readable meshes: all item meshes are; the old
+  Demoman body FBX (`Assets/Models/Classes/Demoman/TPS/Demoman.fbx`) was switched to Read/Write for it; old body renderer
+  names per class are in the set (`oldBody`). Editor: `ToyItemFitter.ClearCache()`, `LastReport`. Cost (editor, Mono):
+  first item of a class ~100-250 ms (fields), others 30-400 ms (3 LODs); a build (IL2CPP) is faster.
+  Checked in editor renders of 27 items on all 9 toys (Home detail mesh, front + back): parka, kilt, jackets, boots,
+  bandolier, belts show over the toy's painted clothes; hats cover the toy's own hat (a few look big: ushanka, bucket);
+  left: Medic colonel coat hidden at the back, messenger bag hangs long, Pyro camper backpack stays inside the toy's
+  baked tank (it replaced the tank on the old body). Not seen in Play mode / on a phone.
 
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3

@@ -49,7 +49,15 @@ public class AlignBones : MonoBehaviour
         // toy characters scale their bones every frame (ToyProportions): an item bone only inherits that scale,
         // copying it as well would apply it twice (and only when the item is equipped after the first frame)
         bool toy = copyFromRootBone.GetComponentInParent<ToyProportions>() != null;
-        ToyCharacterSet.BoneFit[] fit = toy && fitToToy && ToyCharacterSet.Instance != null ? ToyCharacterSet.Instance.ItemFit(copyFromRootBone.name) : null;
+        ToyCharacterSet.Entry toyEntry = default;
+        bool fitItem = toy && fitToToy && ToyCharacterSet.Instance != null && ToyCharacterSet.Instance.TryGetBySkeleton(copyFromRootBone.name, out toyEntry);
+        ToyCharacterSet.BoneFit[] fit = fitItem ? toyEntry.itemFit : null;
+        Dictionary<string, string> bindParents = null;
+        if (fitItem)
+        {
+            bindParents = new Dictionary<string, string>();
+            foreach (Transform t in ownBones) bindParents[t.name] = t.parent != null ? t.parent.name : null;
+        }
         foreach (Transform t in ownBones)
         {
             Transform found = FindInArray(t.gameObject.name);
@@ -68,6 +76,8 @@ public class AlignBones : MonoBehaviour
                         if (f.bone == found.name) { t.localPosition = f.offset; t.localScale = f.scale * toyScale; break; }
             }
         }
+        if (fitItem)
+            ToyItemFitter.Fit(GetComponentsInChildren<SkinnedMeshRenderer>(true), copyFromRootBone, toyEntry, toyScale, bindParents);
         //gameObject.SetActive(true);
 
     }

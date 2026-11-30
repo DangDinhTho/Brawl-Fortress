@@ -6,7 +6,8 @@ using UnityEngine;
 /// Filled by the editor menu Tools/Characters/Update Toy Character Set (ToyCharacterBuilder.UpdateToyCharacterSet).
 /// Each entry also holds the workshop item fit: the cosmetics are skinned to the old body's shape, and on the toy body
 /// (big head, wider limbs) they sank inside it. Per bone, the fit maps the old body part (its vertices in the bone's
-/// rest space, 3-97 % bounds) onto the toy body part: an item bone gets that offset and scale (AlignBones.Setup).
+/// rest space, 3-97 % bounds) onto the toy body part: an item bone gets that offset and scale (AlignBones.Setup); then
+/// ToyItemFitter pushes the item's vertices out of the toy body.
 /// </summary>
 [CreateAssetMenu(fileName = "ToyCharacterSet", menuName = "Brawl Fortress/Toy Character Set")]
 public class ToyCharacterSet : ScriptableObject
@@ -27,6 +28,8 @@ public class ToyCharacterSet : ScriptableObject
         [Tooltip("Name of the character's RemotePlayer.remoteBone (e.g. soldier.qc_skeleton): finds this entry from an item's AlignBones.Setup.")]
         public string skeleton;
         public BoneFit[] itemFit;
+        [Tooltip("The old body's renderers kept (switched off) inside the toy prefab: ToyItemFitter keeps an item as far outside the toy body as it was outside these.")]
+        public string[] oldBody;
     }
 
     public Entry[] characters = new Entry[0];
@@ -50,11 +53,12 @@ public class ToyCharacterSet : ScriptableObject
         return null;
     }
 
-    /// <summary>The workshop item fit of the toy character whose skeleton root is named so, or null.</summary>
-    public BoneFit[] ItemFit(string skeletonName)
+    /// <summary>The entry of the toy character whose skeleton root is named so (for the workshop item fit).</summary>
+    public bool TryGetBySkeleton(string skeletonName, out Entry entry)
     {
         foreach (var e in characters)
-            if (e.skeleton == skeletonName) return e.itemFit;
-        return null;
+            if (e.skeleton == skeletonName && e.itemFit != null) { entry = e; return true; }
+        entry = default;
+        return false;
     }
 }
