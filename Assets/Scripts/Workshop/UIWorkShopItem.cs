@@ -51,8 +51,11 @@ public class UIWorkShopItem : MonoBehaviour
     public void OnClickItem()
     {
         popupWorkShop.OnSelectItem(itemConfig.itemId);
-        popupWorkShop.highlight.gameObject.SetActive(true);
-        popupWorkShop.highlight.position = transform.position;
-        popupWorkShop.highlight.parent = this.transform;
+        // the highlight ring goes on top of the square card, centred (SetParent without keeping the world scale)
+        var h = popupWorkShop.highlight;
+        h.gameObject.SetActive(true);
+        h.SetParent(transform, false);
+        h.localPosition = Vector3.zero;
+        h.SetAsLastSibling();
     }
 }

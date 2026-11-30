@@ -23,8 +23,11 @@ public class UICraftingItem : MonoBehaviour
     public void OnClickItem()
     {
         popupCrafting.OnSelectItem(itemConfig.itemId);
-        popupCrafting.highlight.gameObject.SetActive(true);
-        popupCrafting.highlight.position = transform.position;
-        popupCrafting.highlight.parent = this.transform;
+        // the highlight ring goes on top of the square card, centred (SetParent without keeping the world scale)
+        var h = popupCrafting.highlight;
+        h.gameObject.SetActive(true);
+        h.SetParent(transform, false);
+        h.localPosition = Vector3.zero;
+        h.SetAsLastSibling();
     }
 }
