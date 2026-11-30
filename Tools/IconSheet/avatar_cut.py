@@ -95,8 +95,30 @@ def main(red, blue, grey, apply=False):
             shutil.copy2(d, os.path.join(bk, n + ".png"))
             shutil.copyfile(os.path.join(out, n + ".png"), d)
         print("replaced %d avatars, old ones in %s" % (len(names), bk))
+        apply_hud(bk)
+
+
+HUD = os.path.join(HERE, "..", "..", "Assets", "GUIComplete", "hud_org")
+
+
+def apply_hud(bk):
+    """The same portraits are also GUIComplete/hud_org/class_<class>red / blue.png (also in AvatarAtlas): the big
+    picture of PopupSelectClass, PopupInsideRoom's selected class (GetAvatarSprite "class_<class><team>"), the HUD
+    health item. They get the red / blue avatars."""
+    out = os.path.join(HERE, "avatars_out")
+    os.makedirs(os.path.join(bk, "hud_org"), exist_ok=True)
+    n = 0
+    for cls in ORDER:
+        for team, src in (("red", cls), ("blue", cls + "_blue")):
+            d = os.path.join(HUD, "class_%s%s.png" % (cls, team))
+            shutil.copy2(d, os.path.join(bk, "hud_org", os.path.basename(d)))
+            shutil.copyfile(os.path.join(out, src + ".png"), d); n += 1
+    print("replaced %d hud_org portraits" % n)
 
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    main(*args[:3], apply="--apply" in sys.argv)
+    if "--hud-only" in sys.argv:          # avatars_out already cut and applied: only the hud_org copies
+        apply_hud(os.path.join(HERE, "avatars_backup_" + time.strftime("%Y%m%d_%H%M%S")))
+    else:
+        main(*args[:3], apply="--apply" in sys.argv)
