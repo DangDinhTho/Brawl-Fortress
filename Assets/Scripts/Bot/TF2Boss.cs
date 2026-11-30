@@ -21,7 +21,7 @@ public class TF2Boss : TF2Bot
         }
         agent.speed = characterConfig.characterStats.speed;
         
-        remotePlayer = Instantiate(Resources.Load<GameObject>($"Characters/Boss/Boss_{tF2Class}"), transform).GetComponent<RemotePlayer>();
+        remotePlayer = Instantiate(ToyCharacters.LoadBoss(tF2Class), transform).GetComponent<RemotePlayer>();
         //fPSReferences = Instantiate(Resources.Load<GameObject>($"Characters/FPS/FPS_{tF2Class}"), transform).GetComponent<FPSReferences>();
         remotePlayer.transform.localPosition = Vector3.down * 0.05f;
         //fPSReferences.transform.localPosition = Vector3.zero;

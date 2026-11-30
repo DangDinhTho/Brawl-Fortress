@@ -230,6 +230,14 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   left: Medic colonel coat hidden at the back, messenger bag hangs long, Pyro camper backpack stays inside the toy's
   baked tank (it replaced the tank on the old body). Not seen in Play mode / on a phone.
 
+- **Toy Hale boss** (30 Nov 2026, guide §17): `Assets/Art/Characters/ToyDemo/Boss_Hale_Toy.prefab`, one 30k Meshy mesh,
+  no LOD (bosses are not in Home). Humanoid: the Hale clips are retargeted, nothing baked. Built by `Tools/Characters/
+  Build Toy Hale Boss` (`ToyBossBuilder`): toy FBX (`ToyDemo/Hale/ToyHale.fbx`, Generic import) swapped into a copy of
+  `Resources/Characters/Boss/Boss_Hale.prefab` (bone references and ragdoll moved by name), then an avatar built on the saved
+  prefab with the old avatar's mapping and its T-pose (`PoseLikeSource`: the toy stands in an A-pose). `TF2Boss` loads it
+  through `ToyCharacters.LoadBoss` (ToyCharacterSet entry, added by Update Toy Character Set). Checked: clips side by side
+  with the old Hale in the editor. Not yet seen in a Boss Battle match.
+
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
   levels in Resources/Buildables/Sentry.prefab) aims the pitch bone at the target's point at the barrel's own height,

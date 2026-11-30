@@ -23,4 +23,20 @@ public static class ToyCharacters
         }
         return Resources.Load<GameObject>($"Characters/TPS/TPS_{tf2Class}");
     }
+
+    /// <summary>A boss model (TF2Boss): the toy one from the set when there is one (Hale, 30 Nov 2026), else the old
+    /// Resources/Characters/Boss/Boss_&lt;class&gt;.</summary>
+    public static GameObject LoadBoss(TF2Class c)
+    {
+        bool useToy = true;
+#if UNITY_EDITOR
+        useToy = !UnityEditor.EditorPrefs.GetBool(OldCharactersSwitch, false);
+#endif
+        if (useToy && ToyCharacterSet.Instance != null)
+        {
+            var toy = ToyCharacterSet.Instance.Get(c);
+            if (toy != null) return toy;
+        }
+        return Resources.Load<GameObject>($"Characters/Boss/Boss_{c}");
+    }
 }

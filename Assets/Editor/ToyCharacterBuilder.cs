@@ -70,6 +70,16 @@ public static class ToyCharacterBuilder
             log.Append(fit.Length).Append(" fits  ");
             list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = go, skeleton = rp != null && rp.remoteBone != null ? rp.remoteBone.name : "", itemFit = fit, oldBody = OldBodyNames(go, c) });
         }
+        // bosses (after END_CHARACTER): a toy model only, no workshop items
+        foreach (TF2Class c in System.Enum.GetValues(typeof(TF2Class)))
+        {
+            if ((int)c <= (int)TF2Class.END_CHARACTER) continue;
+            string bossName = char.ToUpperInvariant(c.ToString()[0]) + c.ToString().Substring(1);
+            var boss = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/ToyDemo/Boss_" + bossName + "_Toy.prefab");
+            if (boss == null) continue;
+            log.Append(c).Append(" boss ok  ");
+            list.Add(new ToyCharacterSet.Entry { tf2Class = c, prefab = boss, skeleton = "", itemFit = new ToyCharacterSet.BoneFit[0], oldBody = new string[0] });
+        }
         set.characters = list.ToArray();
         EditorUtility.SetDirty(set);
         AssetDatabase.SaveAssets();
@@ -994,7 +1004,7 @@ public static class ToyCharacterBuilder
     /// nearest bone up its chain that has a Rigidbody (the hand to the forearm, the foot to the shin, spine 0 / 1 and
     /// what the body wears to the pelvis...); the collider keeps its type and axis and takes the vertices' extent,
     /// a little smaller than the mesh so that neighbouring bodies do not start inside each other.</summary>
-    static string FitRagdoll(GameObject root, List<SkinnedMeshRenderer> renderers)
+    internal static string FitRagdoll(GameObject root, List<SkinnedMeshRenderer> renderers)
     {
         var points = new Dictionary<Transform, List<Vector3>>();
         foreach (var rb in root.GetComponentsInChildren<Rigidbody>(true)) points[rb.transform] = new List<Vector3>();
@@ -1055,8 +1065,92 @@ public static class ToyCharacterBuilder
         t.localScale = Vector3.one;
     }
 
+    /// <summary>Humanoid only (the Hale boss): the toy bones get the SOURCE prefab's bone axes (world rotations), at the toy
+    /// joints. The retargeted frames (corr) differ from the old ones (Hale: 90 degrees, made up by the bind poses), and a
+    /// Humanoid avatar built on them stood the character on his back. The meshes' vertices are first baked into their
+    /// renderer's space (what the rest skinning drew), then the bind poses are taken from the turned bones.</summary>
+    static string AlignToSourceAxes(GameObject root, string sourcePrefab, string refRenderer, List<SkinnedMeshRenderer> renderers)
+    {
+        var src = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(sourcePrefab));
+        src.hideFlags = HideFlags.HideAndDontSave;
+        try
+        {
+            src.transform.SetPositionAndRotation(root.transform.position, root.transform.rotation);
+            src.transform.localScale = root.transform.localScale;
+            var srcBones = src.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            // 1. BuildMesh writes the vertices in the OLD body mesh's own space (fitted on its bind poses). The old prefab
+            // draws that space through bind poses that are a constant turn away from its bones (Hale: 90 degrees about X,
+            // the FBX's y-up mesh under z-up bones). With bind poses taken from the bones (step 3) the vertices must
+            // carry that turn themselves: R = renderer^-1 * bone * bind of the source body, the same for every bone.
+            var srcSmr = src.GetComponentsInChildren<SkinnedMeshRenderer>(true).First(x => x.name == refRenderer);
+            int pi = System.Array.FindIndex(srcSmr.bones, b => b != null && b.name == "bip_pelvis");
+            Matrix4x4 R = srcSmr.transform.worldToLocalMatrix * srcSmr.bones[pi].localToWorldMatrix * srcSmr.sharedMesh.bindposes[pi];
+            R = Matrix4x4.Rotate(R.rotation); // the turn only (the product also carries the old model's import scale: x3 meshes)
+            foreach (var smr in renderers)
+            {
+                var mesh = smr.sharedMesh;
+                var v = mesh.vertices; var n = mesh.normals; var tg = mesh.tangents;
+                for (int k = 0; k < v.Length; k++)
+                {
+                    var m = R;
+                    v[k] = m.MultiplyPoint3x4(v[k]);
+                    if (n.Length == v.Length) n[k] = m.MultiplyVector(n[k]).normalized;
+                    if (tg.Length == v.Length) { Vector3 t3 = m.MultiplyVector(tg[k]).normalized; tg[k] = new Vector4(t3.x, t3.y, t3.z, tg[k].w); }
+                }
+                mesh.vertices = v; if (n.Length == v.Length) mesh.normals = n; if (tg.Length == v.Length) mesh.tangents = tg;
+            }
+            // 2. turn the bones (parents first), keeping every transform's world position
+            var all = root.GetComponentsInChildren<Transform>(true);
+            var pos = all.ToDictionary(t => t, t => t.position);
+            int turned = 0;
+            foreach (var t in all)
+            {
+                if (t == root.transform || !srcBones.TryGetValue(t.name, out Transform s) || !(t.name.StartsWith("bip_") || t.name.StartsWith("prp_") || t.name.StartsWith("weapon_"))) continue;
+                t.rotation = s.rotation; t.position = pos[t]; turned++;
+            }
+            foreach (var t in all) t.position = pos[t];
+            // 3. bind poses from the bones as they now stand
+            foreach (var smr in renderers)
+            {
+                var bones = smr.bones;
+                smr.sharedMesh.bindposes = bones.Select(b => b != null ? b.worldToLocalMatrix * smr.transform.localToWorldMatrix : Matrix4x4.identity).ToArray();
+                smr.sharedMesh.RecalculateBounds();
+                EditorUtility.SetDirty(smr.sharedMesh);
+            }
+            return turned + " bones on the source axes, vertices turned by " + R.rotation.eulerAngles.ToString("F1");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(src); }
+    }
+
+    /// <summary>A new Humanoid avatar for a skeleton whose bones were moved (toy proportions): the old avatar's bone mapping
+    /// and muscle settings, the skeleton's rest taken from the transforms as they stand now.</summary>
+    static string RebuildHumanAvatar(GameObject root, Animator animator, string assetPath)
+    {
+        if (animator == null || animator.avatar == null || !animator.avatar.isHuman) return "no human avatar on the source";
+        HumanDescription hd = animator.avatar.humanDescription;
+        // the old limits stay: AlignToSourceAxes gave the bones the old axes
+        var skeleton = new List<SkeletonBone>();
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+        {
+            // the avatar's root entry is identity, as in an imported model's avatar (the prefab root's 1.25 scale is the
+            // character's size in the game, not part of the skeleton: with it the hips stood 0.3 m too high)
+            bool isRoot = t == root.transform;
+            skeleton.Add(new SkeletonBone { name = t.name, position = isRoot ? Vector3.zero : t.localPosition, rotation = isRoot ? Quaternion.identity : t.localRotation, scale = isRoot ? Vector3.one : t.localScale });
+        }
+        hd.skeleton = skeleton.ToArray();
+        Avatar avatar = AvatarBuilder.BuildHumanAvatar(root, hd);
+        if (avatar == null || !avatar.isValid || !avatar.isHuman) return "avatar NOT valid";
+        avatar.name = Path.GetFileNameWithoutExtension(assetPath);
+        // a NEW asset each build: writing into the old one (CopySerialized) left the animator on the old avatar's data,
+        // deleting it first left the prefab with no avatar. Older ones are deleted after the prefab is saved.
+        string path = AssetDatabase.GenerateUniqueAssetPath(assetPath);
+        AssetDatabase.CreateAsset(avatar, path);
+        animator.avatar = avatar;
+        return "avatar " + avatar.name + ", " + hd.human.Length + " human bones";
+    }
+
     public static string BuildRig(string name, string textureName, string sourcePrefab, string refRenderer, string outPrefab, string[] bodyElementParts,
-        Dictionary<string, string> materialsFrom = null)
+        Dictionary<string, string> materialsFrom = null, bool humanoid = false)
     {
         if (!Application.dataPath.Contains("Brawl Fortress")) return "wrong project";
         string jsonPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Tools/CharArt/export/" + name + ".json");
@@ -1172,8 +1266,20 @@ public static class ToyCharacterBuilder
 
             Texture2D texRed = AssetDatabase.LoadAssetAtPath<Texture2D>(OutDir + "/" + textureName + "_red.png");
             Texture2D texBlue = AssetDatabase.LoadAssetAtPath<Texture2D>(OutDir + "/" + textureName + "_blue.png");
-            Material red = MakeMaterial(refSmr.sharedMaterials[0], texRed, OutDir + "/" + textureName + "_red.mat");
-            Material blue = MakeMaterial(refSmr.sharedMaterials[0], texBlue, OutDir + "/" + textureName + "_blue.mat");
+            // the old body's material is the template; the Hale boss's body is an invisible "inv" Standard material (its
+            // look came from the head / hat parts): take a toy character's FlatKit outline material then
+            Material template = refSmr.sharedMaterials[0];
+            const string outlineShader = "FlatKit/Stylized Surface With Outline";
+            if (template == null || template.shader == null || template.shader.name != outlineShader)
+            {
+                foreach (string guid in AssetDatabase.FindAssets("t:Material ToyN", new[] { OutDir }))
+                {
+                    var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (m != null && m.shader != null && m.shader.name == outlineShader && !m.name.StartsWith(textureName)) { template = m; break; }
+                }
+            }
+            Material red = MakeMaterial(template, texRed, OutDir + "/" + textureName + "_red.mat");
+            Material blue = MakeMaterial(template, texBlue, OutDir + "/" + textureName + "_blue.mat");
             // not the Engineer's blueprints (BluePrints/*: skinned meshes of their own, shown in front of him while he picks a
             // spot): hidden with the old body, nothing was drawn when a building was chosen
             foreach (var old in oldRenderers) if (old.GetComponentInParent<Blueprint>(true) == null) old.gameObject.SetActive(false);
@@ -1250,6 +1356,21 @@ public static class ToyCharacterBuilder
             string ragdollLog = FitRagdoll(root, newRenderers.OfType<SkinnedMeshRenderer>().ToList()); // while the skeleton stands in the meshes' bind pose
             if (lodGroup != null) { lodGroup.SetLODs(new[] { new LOD(0f, newRenderers.ToArray()) }); lodGroup.RecalculateBounds(); }
 
+            int clipCount = 0; long keysKept = 0, keysAll = 0;
+            string unmatched = "";
+            RuntimeAnimatorController homeController = null;
+            var animator = root.GetComponent<Animator>();
+            string avatarLog = "";
+            if (humanoid)
+            {
+                // a Humanoid character (the Hale boss): its clips come from several rigs and Unity retargets them through
+                // the avatar, so nothing is baked; the avatar is rebuilt on the skeleton as it now stands (toy rest)
+                avatarLog = AlignToSourceAxes(root, sourcePrefab, refRenderer, newRenderers.OfType<SkinnedMeshRenderer>().ToList()) + "; ";
+                ragdollLog = FitRagdoll(root, newRenderers.OfType<SkinnedMeshRenderer>().ToList()); // the bones turned: again
+                avatarLog += RebuildHumanAvatar(root, animator, OutDir + "/" + name + "_Avatar.asset");
+            }
+            else
+            {
             // clips: <name>.clips.json lists them, <name>.clips.bin holds a 3x4 matrix per frame and bone (float32)
             string clipBase = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Tools/CharArt/export/" + name);
             JObject index = JObject.Parse(File.ReadAllText(clipBase + ".clips.json"));
@@ -1257,7 +1378,6 @@ public static class ToyCharacterBuilder
             var clipBones = ((JArray)index["bones"]).Select(x => (string)x).ToArray();
             float fps = (float)index["fps"];
             var paths = clipBones.ToDictionary(b => b, b => all.ContainsKey(b) ? AnimationUtility.CalculateTransformPath(all[b], root.transform) : null);
-            var animator = root.GetComponent<Animator>();
             var baseController = animator.runtimeAnimatorController;
             while (baseController is AnimatorOverrideController oc) baseController = oc.runtimeAnimatorController;
             string overridePath = OutDir + "/" + name + ".overrideController";
@@ -1268,7 +1388,6 @@ public static class ToyCharacterBuilder
             if (!AssetDatabase.IsValidFolder(clipDir)) AssetDatabase.CreateFolder(OutDir, name + "_Clips");
             var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
             AnimationClip homeClip = null;
-            int clipCount = 0; long keysKept = 0, keysAll = 0;
             var used = clipBones.Where(b => paths[b] != null && corr.ContainsKey(b)).ToArray();
             var boneAt = clipBones.Select((b, bi) => new { b, bi }).ToDictionary(x => x.b, x => x.bi);
             string[] props = { "localPosition.x", "localPosition.y", "localPosition.z", "localRotation.x", "localRotation.y", "localRotation.z", "localRotation.w" };
@@ -1351,7 +1470,7 @@ public static class ToyCharacterBuilder
             }
             // clips of the controller that no take was baked for keep playing the OLD skeleton's offsets: they must be listed
             var baked = new HashSet<AnimationClip>(pairs.Select(x => x.Key));
-            string unmatched = string.Join(", ", baseController.animationClips.Where(x => x != null && !baked.Contains(x)).Select(x => x.name).Distinct());
+            unmatched = string.Join(", ", baseController.animationClips.Where(x => x != null && !baked.Contains(x)).Select(x => x.name).Distinct());
             if (unmatched.Length > 0) Debug.LogWarning("[ToyCharacterBuilder] " + name + ": no retargeted clip for " + unmatched);
             over.ApplyOverrides(pairs);
             EditorUtility.SetDirty(over);
@@ -1359,7 +1478,6 @@ public static class ToyCharacterBuilder
 
             // the menu's controller: one looping state with the Home idle; the match controller's parameters and layer
             // names are copied so the menu code (SetTrigger("Menu"), weapon switches, layer weights) runs without errors
-            RuntimeAnimatorController homeController = null;
             if (homeClip != null && baseController is UnityEditor.Animations.AnimatorController source)
             {
                 string homePath = OutDir + "/" + name + "_Home.controller";
@@ -1376,7 +1494,41 @@ public static class ToyCharacterBuilder
                 EditorUtility.SetDirty(hc);
                 homeController = hc;
             }
+            }
 
+            if (humanoid)
+            {
+                string bossPath = OutDir + "/" + outPrefab + ".prefab";
+                foreach (Transform t in all.Values) if (t.name.StartsWith("bip_")) t.localScale = Vector3.one;
+                PrefabUtility.SaveAsPrefabAsset(root, bossPath);
+                AssetDatabase.SaveAssets();
+                // the avatar built above (in the open prefab contents) stood the character on his back once loaded, while one
+                // built from the SAVED prefab plays right: build it (and the bind poses) again from what was saved
+                var saved = PrefabUtility.LoadPrefabContents(bossPath);
+                try
+                {
+                    foreach (var smr in saved.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s => s.gameObject.activeSelf && s.sharedMesh != null && s.sharedMesh.name.StartsWith(name)))
+                    {
+                        smr.sharedMesh.bindposes = smr.bones.Select(b => b != null ? b.worldToLocalMatrix * smr.transform.localToWorldMatrix : Matrix4x4.identity).ToArray();
+                        EditorUtility.SetDirty(smr.sharedMesh);
+                    }
+                    var savedAnimator = saved.GetComponent<Animator>();
+                    savedAnimator.avatar = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePrefab).GetComponent<Animator>().avatar;
+                    avatarLog += "; again on the saved prefab: " + RebuildHumanAvatar(saved, savedAnimator, OutDir + "/" + name + "_Avatar.asset");
+                    PrefabUtility.SaveAsPrefabAsset(saved, bossPath);
+                    AssetDatabase.SaveAssets();
+                }
+                finally { PrefabUtility.UnloadPrefabContents(saved); }
+                // avatars of earlier builds (<name>_Avatar*.asset) that the prefab no longer uses
+                var savedAvatar = AssetDatabase.LoadAssetAtPath<GameObject>(bossPath).GetComponent<Animator>().avatar;
+                string keep = savedAvatar != null ? AssetDatabase.GetAssetPath(savedAvatar) : "";
+                foreach (string guid in AssetDatabase.FindAssets(name + "_Avatar", new[] { OutDir }))
+                {
+                    string ap = AssetDatabase.GUIDToAssetPath(guid);
+                    if (ap != keep && Path.GetFileName(ap).StartsWith(name + "_Avatar")) AssetDatabase.DeleteAsset(ap);
+                }
+                return $"built {bossPath}: {totalVerts} verts, {rest.Count} bones, humanoid ({avatarLog}), fit residual {residual:E2}, unit {unit:F4}, prefab pose vs bind {poseDeviation:F1} deg | " + ragdollLog;
+            }
             // runtime: no scale table, no posture or hand corrections; the whole skeleton's scale and the gun's size stay
             var toy = root.GetComponent<ToyProportions>() ?? root.AddComponent<ToyProportions>();
             toy.skeletonRoot = skeleton;

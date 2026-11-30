@@ -122,8 +122,9 @@ def new_file():
     bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)
 
 
-def setup(cls, glb):
-    fbx =os.path.join(ROOT, "Assets", "Models", "Classes", cls, "TPS", cls + ".fbx")
+def setup(cls, glb, fbx=None):
+    """fbx: the old model to take the skeleton from (default the class's TPS model; the Hale boss: Models/Hale/Hight)."""
+    fbx = fbx or os.path.join(ROOT, "Assets", "Models", "Classes", cls, "TPS", cls + ".fbx")
     bpy.ops.import_scene.fbx(filepath=fbx, use_anim=False, automatic_bone_orientation=False)
     arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
     arm.name = "ToyArm"
@@ -1306,7 +1307,8 @@ def export(cls, body_elements=None):
     rest_pose()
     G = Matrix(P("G")); Gi = G.inverted()
     BASE = os.path.join(EXPORT, "ToyN%sRig" % cls)
-    parts = [("RBody", "ToyBody"), ("RBodyLod", "ToyBodyLod")]
+    # no LOD for a body only seen in matches (the Hale boss: one mesh)
+    parts = [(o, p) for o, p in (("RBody", "ToyBody"), ("RBodyLod", "ToyBodyLod")) if o in bpy.data.objects]
     extra = P("extra_parts", {})
     for part, info in extra.items():
         parts.append((info["object"], part))

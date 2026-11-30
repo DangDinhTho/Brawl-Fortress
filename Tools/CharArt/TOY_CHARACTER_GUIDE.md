@@ -1008,6 +1008,26 @@ gắn lại `RTank` → `stage_finish("Medic", "ToyNMedic3", shapes_kw=<fix_args
 - Không sửa: không có chớp mắt (mắt vẽ trên tròng kính); gót giày thò qua vạt áo sau khi chạy; trên lưng còn nét viền của
   ba lô Meshy trong texture (ba lô y tế che); một chấm đỏ ở nút cà vạt đội xanh.
 
+**Medic v2 (30 Nov 2026, Tho: "Tôi mới cập nhật lại Medic sửa tỉ lệ cơ thể, hãy làm lại").** Concept `images/42.webp`
+-> `meshy_api/new_medic2.png` (the pack behind the shoulders painted out: polygons + a red mask on the right, a grey-blue
+mask on the left limited to z above the shoulder strap, padded to 2000 square). Meshy Smart Topology + Meshy 7, 30,000,
+15 credits (1,261 -> 1,246); GLB `Models Meshy/Meshy_AI_Grinning_Lab_Genius_20261130_texture.glb` (10 islands, no pack:
+nothing to drop; island 1 glasses, 3 / 7 the eyes behind the lenses, 2 upper teeth, 4 lower teeth). v1 backups:
+`blend/ToyNMedic_v1.blend`, `export/ToyNMedicRig.*.v1`, `.clips.bin.v1grip0 / .v1melee0`, prefab `TPS_Medic_Toy_v1.prefab`.
+- Measure: f 1.43, spine 1.87, height 131.1 (v1 1.45 / 1.81 / 126.5): rebaked, 85 takes, gun_scale 2.0.
+- Order: setup -> rig(tube=True) -> `add_original_part('backpack_bodygroup', sx=1.59, sz=1.59, z0=61.1, center_x=False)`
+  (one scale on all axes, v1's 1.534 x the height ratio of pelvis top -> under the head) -> bake(left_gun_tags
+  SECONDARY, hose_attach (3,12,66), stand_post keep_stagger 0.25) -> M.json -> prep -> stage_weights(tube=True) ->
+  smooth_skirt(7, 1) -> spatial_weights -> soften_seams(rings 2, iters 6) -> tidy_thumb L/R -> soften_seams arms ->
+  thumb weights -> bip_hand L/R (stretched edges 56 -> 22 on stand_MELEE) -> soften_seams bip_index_1/2 L/R -> RTank
+  spine_3 .59 / spine_2 .41 -> `stage_finish("Medic", "ToyNMedic5", shapes_kw={"insert": 2, "blink": False, "jaw_rise":
+  0.012}, tex_kw={"keep_above": 88.0})` (tie at z 88.8 stays red on blue) -> `python toy_grip.py` -> `BuildNew("Medic")`.
+- Unity: clip check 0.00, 49 clips; popup idle / Anim01 with the medigun, both teams, front and back; syringe gun,
+  medigun, bone saw in match; MouthClose 0 / 100 clean. `UpdateToyCharacterSet` rerun (item fit for the new body).
+- Left: 22 stretched edges (5.7 units) at the left index finger against the hand on stand_MELEE / menu (fingers fused
+  in the glove mesh); neck front 3-3.8 units; `plant_additive` for the bone-saw swing NOT redone (needs the Unity
+  calibration of 16.10); no blink (eyes behind the lenses); not seen in Play mode.
+
 ### 16.11 Medic: hands on the medigun in the menu clips (29 Nov 2026)
 
 Tho, select-character popup: "Anim medic ... chưa cầm súng đúng chỗ tay cầm". The popup (and Home) shows the weapon of
@@ -1482,3 +1502,26 @@ elevation 1.9 deg on stand, -0.4 on runN, same as the original clip) and the HAN
 bones) is turned about the wrist so the tunnel lies along the grip; then the gun is moved so the grip point is in the
 moved fist. Side effect: the wrist is straighter (stand 42 -> 28 deg, runN 53 -> 31). Rule: for anything that aims,
 never turn the item to fit the hand; turn the hand. Check the barrel direction in the clip after every grip change.
+
+## 17. Boss Hale toy (30 Nov 2026) — Humanoid, không bake clip
+- Concept: images/43.webp. Một mesh Meshy (Smart Topology, Meshy 7, 30k), KHÔNG LOD, không bản A/B: boss không có ở Home.
+- Blender: `blend/ToyNHale.blend` (rig theo tên xương cũ `bip_*`, skin), `export/ToyNHaleRig.json`. Xuất
+  `Assets/Art/Characters/ToyDemo/Hale/ToyHale.fbx`: scale rig + RBody 2.1/184.41, apply scale, export, rồi revert file
+  (không lưu blend với scale đó).
+- Unity: `Tools/Characters/Build Toy Hale Boss` (`ToyBossBuilder.BuildHale`): FBX import Generic (không avatar), thân + ToyRig
+  thay vào bản sao của `Resources/Characters/Boss/Boss_Hale.prefab` (mọi tham chiếu tới xương cũ chuyển sang xương cùng tên:
+  322; collider / rigidbody / joint ragdoll chép sang rồi fit lại), lưu `Boss_Hale_Toy.prefab`, RỒI dựng avatar Humanoid trên
+  prefab đã lưu (`Boss_Hale_Toy_Avatar*.asset`, mapping + limits của `Hale_hightAvatar`).
+- Bẫy đã gặp:
+  - Import Humanoid thẳng từ FBX: importer nhân skeleton theo đơn vị FBX (x45), hông bay lên 23-28 m. Đừng dùng; avatar
+    dựng bằng `AvatarBuilder` từ prefab.
+  - Tư thế tham chiếu của avatar phải là T-pose của avatar gốc: toy đứng chữ A (tay xuống 50°) -> mọi clip tay thấp 50°
+    (không thủ thế, đấm ngang thắt lưng). `PoseLikeSource` xoay xương tay / chân theo hướng T-pose gốc (so trong khung thân:
+    hông -> đầu, chân trái -> phải) chỉ cho bản skeleton của avatar, prefab giữ tư thế nghỉ.
+  - Avatar dựng trong prefab contents đang lắp (trước khi lưu) làm nhân vật nằm ngửa khi load: dựng sau khi lưu.
+  - Đường BuildRig humanoid cũ (ToyCharacterBuilder, `humanoid=true`) bỏ, không dùng cho boss.
+- Load: `ToyCharacters.LoadBoss(class)` (TF2Boss) đọc entry boss trong `ToyCharacterSet` (Update Toy Character Set thêm
+  entry cho mọi enum > END_CHARACTER có `ToyDemo/Boss_<Name>_Toy.prefab`); switch Old Characters cũng áp dụng.
+- Đã kiểm (editor, SampleAnimation cạnh Hale cũ): Idle, Jog, Punch1/3, GroundPunch, Victory2, Fall đúng tư thế
+  (`preview/hale_toy_clips.png`). Toy thấp hơn: đầu 2.04 m (cũ 2.46 m, cùng root scale 1.25). Nắm đấm khi thủ thế sát / chạm
+  mặt (tay chibi ngắn, đầu to). Chưa chạy trong một trận Boss Battle thật.
