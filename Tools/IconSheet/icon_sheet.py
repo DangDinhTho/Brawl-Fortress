@@ -209,7 +209,7 @@ def cut(page, path):
 
 def _bands(profile, n, min_gap=3):
     """Runs of a projection above its gap level: the n tiles along one axis (None if not n of them)."""
-    on = profile > 0.35
+    on = profile > 0.12     # the gaps are pure black (~0); a last row with 2 of 8 tiles covers ~0.25 of the width
     runs, start = [], None
     for i, v in enumerate(on):
         if v and start is None:
@@ -222,11 +222,44 @@ def _bands(profile, n, min_gap=3):
     return runs if len(runs) == n else None
 
 
-def cut_tiles(page, path, margin=0.0):
+def make_fix(names_file="fix_names.json", cols=8):
+    """A redraw sheet with only some items (Tho, 1 Dec 2026: ~60 of his tiles showed another item than the original):
+    item_icons_fix.png (same green / tight-crop style as the pages, `cols` columns) + fix_layout.json (page 1). Cut it
+    back with: python icon_sheet.py cut_tiles 1 <image> fix_layout.json"""
+    names = json.load(open(os.path.join(HERE, names_file), encoding="utf-8"))
+    rows = int(np.ceil(len(names) / cols))
+    W, H = cols * CELL, rows * CELL
+    sheet = Image.new("RGBA", (W, H), BG + (255,))
+    off = (CELL - INNER) // 2
+    src_dir = os.path.join(HERE, "orig")            # the ORIGINAL icons (rebuilt from the backups), not the current tiles
+    layout = []
+    for i, n in enumerate(names):
+        r, c = divmod(i, cols)
+        full = Image.open(os.path.join(src_dir, n + ".png")).convert("RGBA")
+        bx, by, side = content_box(full)
+        ic = full.crop((bx, by, bx + side, by + side)).resize((INNER, INNER), Image.LANCZOS)
+        sheet.alpha_composite(flatten(ic), (c * CELL + off, r * CELL + off))
+        layout.append({"index": i, "page": 1, "row": r, "col": c, "name": n, "box": [bx, by, side]})
+    d = ImageDraw.Draw(sheet)
+    for c in range(1, cols):
+        d.rectangle([c * CELL - LINE // 2, 0, c * CELL + LINE // 2 - 1, H], fill=GRID)
+    for r in range(1, rows):
+        d.rectangle([0, r * CELL - LINE // 2, W, r * CELL + LINE // 2 - 1], fill=GRID)
+    sheet.convert("RGB").save(os.path.join(HERE, "item_icons_fix.png"))
+    with open(os.path.join(HERE, "fix_layout.json"), "w", encoding="utf-8") as fh:
+        json.dump({"pages": 1, "cols": cols, "rows": rows, "cell": CELL, "inner": INNER, "count": len(names), "items": layout}, fh, indent=1)
+    with open(os.path.join(HERE, "fix_layout.csv"), "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh); w.writerow(["index", "row", "col", "name"])
+        for e in layout:
+            w.writerow([e["index"], e["row"] + 1, e["col"] + 1, e["name"]])
+    print("fix sheet %dx%d, %d items, %d x %d" % (W, H, len(names), cols, rows))
+
+
+def cut_tiles(page, path, margin=0.0, layout_file="layout.json"):
     """Tho's second redraw (30 Nov 2026): every item is a rounded square TILE with its own coloured background, tiles
     on a black page. The icon becomes the whole tile: found by the black gaps (row / column projections), its square
     scaled to fill the 512 icon, the black outside the rounded corners made transparent (flood fill from the border)."""
-    L = json.load(open(os.path.join(HERE, "layout.json"), encoding="utf-8"))
+    L = json.load(open(os.path.join(HERE, layout_file), encoding="utf-8"))
     items = [e for e in L["items"] if e["page"] == page]
     src = Image.open(path).convert("RGBA")
     W, H = src.size
@@ -283,7 +316,9 @@ if __name__ == "__main__":
     elif cmd == "cut":
         cut(int(sys.argv[2]), sys.argv[3])
     elif cmd == "cut_tiles":
-        cut_tiles(int(sys.argv[2]), sys.argv[3])
+        cut_tiles(int(sys.argv[2]), sys.argv[3], layout_file=sys.argv[4] if len(sys.argv) > 4 else "layout.json")
+    elif cmd == "make_fix":
+        make_fix()
     elif cmd == "apply":
         apply()
     else:

@@ -58,7 +58,9 @@ public class Medicgun : Gun
         if (!playerOwner.isBot)
             playerOwner.FPSPlayer.runSpeed = playerOwner.characterConfig.characterStats.speed;
         shotPoints[0].gameObject.SetActive(false);
-        lockTarget = false;
+        // drop the patient now: left parented to him, the next press showed the beam to him (even out of range)
+        // until the first Shoot re-checked it
+        ReleaseTarget();
     }
 
     public override void FireLoop()
@@ -76,8 +78,8 @@ public class Medicgun : Gun
 
     public override void FireLoopSuccess()
     {
+        Shoot(); // pick / re-check the target before the beam shows
         shotPoints[0].gameObject.SetActive(true);
-        Shoot();
     }
 
     public override void StartReload()
@@ -101,13 +103,16 @@ public class Medicgun : Gun
         }
     }
 
+    /// <summary>Drops the patient: the beam end goes back onto the medic (idle rope). The weapon instance is shared by the
+    /// owner's controller and his RemotePlayer, so this also runs from the Remote* calls on the owner's client.</summary>
     void ReleaseTarget()
     {
         lockTarget = false;
+        healthTarget = null;
+        if (target == null || playerOwner == null) return;
         target.parent = playerOwner.transform;
         target.localPosition = Vector3.up;
         targetViewId = playerOwner.viewID;
-        healthTarget = null;
     }
 
     bool Blocked(Vector3 from, Vector3 to)
@@ -197,6 +202,8 @@ public class Medicgun : Gun
     public override void RemoteFireLoopStart()
     {
         //base.RemoteFireLoopStart();
+        // the beam starts idle; the owner's next SyncMedicGunTarget attaches it to the patient he picks now
+        ReleaseTarget();
         shotPoints[0].gameObject.SetActive(true);
 
     }
@@ -204,6 +211,7 @@ public class Medicgun : Gun
     public override void RemoteFireLoopFinish()
     {
         shotPoints[0].gameObject.SetActive(false);
+        ReleaseTarget();
         //base.RemoteFireLoopFinish();
     }
 
