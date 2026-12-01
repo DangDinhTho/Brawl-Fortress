@@ -230,6 +230,35 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   left: Medic colonel coat hidden at the back, messenger bag hangs long, Pyro camper backpack stays inside the toy's
   baked tank (it replaced the tank on the old body). Not seen in Play mode / on a phone.
 
+- **Soft toy shader** (1 Dec 2026, Tho: "mịn, mượt bóng nhẹ như Brawl Stars"): the toy body materials (9 classes red / blue,
+  Hale / Yeti toys) use `BrawlFortress/ToyCharacter` (Assets/Shaders/ToyCharacter.shader) instead of FlatKit. Tho found the
+  first glossy version "bóng quá", then a flat one (to hide the Meshy dents) "hơi phẳng quá"; he wants clear light /
+  shadow blocks (a stylised stone-golem picture). Preset now `ToyShaderSetup.Toon`: `_ShadeStrength` 1, narrow soft
+  terminator (`_RampSoftness` 0.16, `_RampCenter` 0.38, `_Wrap` 0.25), cool shadow `_ColorDim` (0.58, 0.56, 0.76),
+  `_Brightness` 1.12, `_RimStrength` 0.1, no sheen. Old flat / glossy values are in the history comment of ToyShaderSetup.
+- **Toy outline = silhouette only** (Tho: the hull outline drew every crease of the face; "dùng thử easy performant
+  outline"): `_OutlineWidth` 0 on the toy body materials (the shader's hull pass is skipped; bosses Hale / Yeti keep 2 px:
+  they have no ToyProportions) and `ToyOutline` (Assets/Scripts/Player, added by ToyProportions.OnEnable in Play mode)
+  puts an EPO `Outlinable` on the character: body + held weapons + cosmetics as ONE target set (re-scanned every 0.5 s:
+  weapon switch), RenderStyle **Single** (FrontBack drew nothing: no depth texture; side effect: the line shows through
+  walls), colour pure black (Tho: "màu đen, không phải màu xám"; hull outlines of the bosses black too); every camera whose culling mask sees the character gets an `Outliner` (Native buffer:
+  EPO's default 800 px buffer drew a thick blocky halo on a 2778 px screen; 1 dilate pass on screen, 2 on a render
+  texture; 2 / 3 were "dày quá"). Outliner stage **AfterTransparents**: EPO ends with `Hidden/ClearStencil` over the whole camera buffer; run
+  before the transparent queue it wiped stencil bit 64 and the FootRing sliced across the legs again (checked fixed in a
+  solo match). Off while the body is not drawn (forceRenderingOff: bush stealth, Spy cloak), else EPO would reveal it.
+  **A render texture needs a stencil**: Home's `CharacterPreview.renderTexture` and `SelectClassBgr.renderTexture` were
+  D16 (`m_DepthStencilFormat` 90): EPO then filled the whole character with the outline colour (Home showed a dark
+  silhouette); now D24S8 (92). Checked in Play mode: Home (Heavy) and a solo match (BrawlScene): silhouette lines only.
+  Not checked: phone performance, the select-class popup, bushes / Spy cloak hiding the line, line through walls.
+  Editor previews outside Play mode cannot show EPO (no OnBecameVisible): `ToyOutlinePreview.ForceVisible` (editor). Key light FIXED to the
+  camera (`_LightDirView`, view space; `_UseSceneLight` 1 = map sun), so Home / popup / every map look the same. Keeps
+  stencil bit 64 (FootRing), `_Color` / `_ColorDim` (CharacterFx hit flash), `_MainTex` (SpyCloakFx). Menus
+  `Tools/Characters/Toy Shader/Apply Soft Toy Shader` / `Revert To FlatKit` (`ToyShaderSetup`; FlatKit values stay in
+  the .mat files); `ToyCharacterBuilder.BuildRig` applies it to the materials it makes. Not changed: weapons, cosmetics,
+  the Pyro tank / Medic pack (old shared FlatKit materials). Compiles for Metal / GLES3 / Vulkan; seen in editor
+  previews only. Gotcha met: 4 red toy textures (Pyro8, Engineer9, Sniper6, Spy15) were BLACK in the Library import
+  cache (blit mean 0) after files were overwritten before import: force-reimport fixed them; check a texture with a
+  Graphics.Blit mean when a character renders black.
 - **Toy Hale boss** (30 Nov 2026, guide §17): `Assets/Art/Characters/ToyDemo/Boss_Hale_Toy.prefab`, one 30k Meshy mesh,
   no LOD (bosses are not in Home). Humanoid: the Hale clips are retargeted, nothing baked. Built by `Tools/Characters/
   Build Toy Hale Boss` (`ToyBossBuilder`): toy FBX (`ToyDemo/Hale/ToyHale.fbx`, Generic import) swapped into a copy of

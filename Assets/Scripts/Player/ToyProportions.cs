@@ -290,7 +290,12 @@ public class ToyProportions : MonoBehaviour
         if (showcaseOwner != null) showcaseOwner.HideWeaponItem();
     }
 
-    private void OnEnable() { detailShown = -1; ApplyDetail(); }
+    private void OnEnable()
+    {
+        detailShown = -1; ApplyDetail();
+        // silhouette outline (Easy Performant Outline) instead of the shader's inverted hull (ToyOutline)
+        if (Application.isPlaying && GetComponent<ToyOutline>() == null) gameObject.AddComponent<ToyOutline>();
+    }
 
     private void LateUpdate()
     {

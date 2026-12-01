@@ -8,20 +8,19 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: ToyNYeti_blue
-  m_Shader: {fileID: 4800000, guid: f7e38193b7f064d7380403618fd8b69e, type: 3}
+  m_Shader: {fileID: 4800000, guid: 79cc7f625205b4f488bde2317db93420, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
-  - DR_RIM_ON
-  - _CELPRIMARYMODE_SINGLE
-  - _TEXTUREBLENDINGMODE_MULTIPLY
+  m_ValidKeywords: []
   m_InvalidKeywords:
   - AMBIENT
   - ANIME_SOFT
   - DIFFUSE
+  - DR_RIM_ON
   - FOG
   - MATCAP_PERSPECTIVE
   - SHADOWS_ENABLED
+  - _CELPRIMARYMODE_SINGLE
   - _DETAILBLEND_MULTIPLY
   - _DETAILUV_UV1
   - _HEIGHTCOLORSBLEND_ALPHA_BLEND
@@ -40,6 +39,7 @@ Material:
   - _RIMBLEND_ADDITIVE
   - _SHADOWOVERLAYANIMATION_SCROLL
   - _SPECULARUV_UV1
+  - _TEXTUREBLENDINGMODE_MULTIPLY
   - _UNITYSHADOWMODE_NONE
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -161,7 +161,7 @@ Material:
     - _AnimeThreshold2: 0.85
     - _Blend: 0
     - _BlendOp: 0
-    - _Brightness: 1
+    - _Brightness: 1.12
     - _BumpScale: 1
     - _CelExtraEnabled: 0
     - _CelNumSteps: 3
@@ -244,7 +244,7 @@ Material:
     - _OptShadow: 0
     - _Outline: 0
     - _OutlineDepthOffset: 0
-    - _OutlineWidth: 1.2
+    - _OutlineWidth: 2
     - _OverrideLightmapDir: 0
     - _Parallax: 0.02
     - _Plant: 0
@@ -255,6 +255,8 @@ Material:
     - _PlantType: 0
     - _Preset: 0
     - _QueueOffset: 0
+    - _RampCenter: 0.38
+    - _RampSoftness: 0.16
     - _ReflectionBrightness: 1
     - _Rim: 0
     - _RimAmount: 1
@@ -262,8 +264,13 @@ Material:
     - _RimContrast: 5
     - _RimEnabled: 1
     - _RimInverse: 0
+    - _RimPower: 3
+    - _RimStrength: 0.1
+    - _RimTop: 0.6
+    - _Saturation: 1.08
     - _SelfShadingSize: 0.5
     - _SelfShadingSizeExtra: 0.6
+    - _ShadeStrength: 1
     - _ShadowEdgeSize: 0.03
     - _ShadowEdgeSizeExtra: 0.05
     - _ShadowOverlayAnimation: 0
@@ -274,6 +281,9 @@ Material:
     - _ShadowsEnabled: 1
     - _SmoothnessTextureChannel: 0
     - _SourceBlend: 5
+    - _SpecPower: 10
+    - _SpecSoftness: 0.8
+    - _SpecStrength: 0
     - _Specular: 0
     - _SpecularBrightness: 1
     - _SpecularEnabled: 0
@@ -291,9 +301,11 @@ Material:
     - _UnityShadowMode: 0
     - _UnityShadowPower: 0.2
     - _UnityShadowSharpness: 1
+    - _UseSceneLight: 0
     - _VertexColors: 0
     - _VertexColorsContrast: 1
     - _VertexColorsEnabled: 0
+    - _Wrap: 0.25
     - _ZOffset: 0
     - _ZTest: 4
     - _ZWrite: 1
@@ -302,7 +314,7 @@ Material:
     - _AnimeColor2: {r: 1.35, g: 1.35, b: 1.35, a: 1}
     - _AnimeColor3: {r: 2, g: 2, b: 2, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
-    - _ColorDim: {r: 0.48, g: 0.5, b: 0.62, a: 1}
+    - _ColorDim: {r: 0.58, g: 0.56, b: 0.76, a: 1}
     - _ColorDimCurve: {r: 0.85023, g: 0.85034, b: 0.8504499, a: 0.85056}
     - _ColorDimExtra: {r: 0.85023, g: 0.85034, b: 0.8504499, a: 0.85056}
     - _ColorDimSteps: {r: 0.85023, g: 0.85034, b: 0.8504499, a: 0.85056}
@@ -316,6 +328,7 @@ Material:
     - _Layer1Color: {r: 1, g: 1, b: 1, a: 1}
     - _Layer2Color: {r: 1, g: 1, b: 1, a: 1}
     - _Layer3Color: {r: 1, g: 1, b: 1, a: 1}
+    - _LightDirView: {r: -0.45, g: 0.75, b: 0.5, a: 0}
     - _LightmapColor: {r: 1, g: 1, b: 1, a: 1}
     - _LightmapDirection: {r: 0, g: 1, b: 0, a: 0}
     - _MatCapColor: {r: 1, g: 1, b: 1, a: 1}
@@ -324,6 +337,7 @@ Material:
     - _RimColor: {r: 1, g: 1, b: 1, a: 1}
     - _RimDirection: {r: 0, g: 0, b: 0, a: 0}
     - _ShadowColor: {r: 0.3, g: 0.3, b: 0.3, a: 1}
+    - _SpecColor2: {r: 1, g: 1, b: 1, a: 1}
     - _UnityShadowColor: {r: 0.85023, g: 0.85034, b: 0.8504499, a: 0.85056}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

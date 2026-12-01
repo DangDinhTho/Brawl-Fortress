@@ -1280,6 +1280,8 @@ public static class ToyCharacterBuilder
             }
             Material red = MakeMaterial(template, texRed, OutDir + "/" + textureName + "_red.mat");
             Material blue = MakeMaterial(template, texBlue, OutDir + "/" + textureName + "_blue.mat");
+            // the soft toy look (ToyShaderSetup): the FlatKit template's values stay saved under it
+            ToyShaderSetup.Apply(red); ToyShaderSetup.Apply(blue);
             // not the Engineer's blueprints (BluePrints/*: skinned meshes of their own, shown in front of him while he picks a
             // spot): hidden with the old body, nothing was drawn when a building was chosen
             foreach (var old in oldRenderers) if (old.GetComponentInParent<Blueprint>(true) == null) old.gameObject.SetActive(false);
