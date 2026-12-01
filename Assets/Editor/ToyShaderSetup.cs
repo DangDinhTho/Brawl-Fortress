@@ -115,4 +115,73 @@ public static class ToyShaderSetup
         AssetDatabase.SaveAssets();
         return "FlatKit on " + mats.Count + " materials";
     }
+
+    // ---- Workshop items (Dec 2026, Tho: "áp dụng style material/shader/outline này cho các item trong workshop") ----
+    // Cosmetics, taunt props and weapons (Resources/WorkShop/Items + the stock weapons in Resources/Weapons, which share
+    // most of their materials) get the same toon look as the toy bodies, hull outline off: on a toy character the
+    // silhouette line comes from ToyOutline, which already takes the worn / held items into the same target set.
+    // Side effect: an item on a character without ToyOutline (MvM robots, the old TPS fallback prefabs) has no outline.
+    const string ItemsDir = "Assets/Resources/WorkShop/Items", WeaponsDir = "Assets/Resources/Weapons";
+
+    /// <summary>The FlatKit (or already converted) materials of the workshop item and weapon prefabs: on their renderers
+    /// and in their MeshDynamicColor team lists.</summary>
+    public static List<Material> ItemMaterials()
+    {
+        var sh = Shader.Find(ShaderName);
+        var mats = new HashSet<Material>();
+        foreach (string dir in new[] { ItemsDir, WeaponsDir })
+            foreach (string g in AssetDatabase.FindAssets("t:Prefab", new[] { dir }))
+            {
+                var pf = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g));
+                if (pf == null) continue;
+                var list = new List<Material>();
+                foreach (var r in pf.GetComponentsInChildren<Renderer>(true))
+                    if (r is SkinnedMeshRenderer || r is MeshRenderer) list.AddRange(r.sharedMaterials);
+                foreach (var mdc in pf.GetComponentsInChildren<MeshDynamicColor>(true))
+                {
+                    if (mdc.redMats != null) list.AddRange(mdc.redMats);
+                    if (mdc.blueMats != null) list.AddRange(mdc.blueMats);
+                }
+                foreach (var m in list)
+                    if (m != null && (m.shader.name == FlatKitName || m.shader == sh) && !m.name.StartsWith("ToyN"))
+                        mats.Add(m);
+            }
+        return mats.ToList();
+    }
+
+    public static void ApplyItem(Material m)
+    {
+        if (m == null) return;
+        var sh = Shader.Find(ShaderName);
+        if (sh == null) { Debug.LogError("[ToyShaderSetup] shader " + ShaderName + " not found"); return; }
+        var tex = m.mainTexture;
+        if (m.shader != sh) { m.shader = sh; m.mainTexture = tex; }
+        m.SetColor("_OutlineColor", Color.black);
+        m.SetFloat("_OutlineWidth", 0f);
+        Toon(m, ToonSoftness);
+        m.renderQueue = -1;
+        EditorUtility.SetDirty(m);
+    }
+
+    [MenuItem("Tools/Characters/Toy Shader/Apply Toy Shader To Workshop Items")]
+    public static string ApplyItems()
+    {
+        if (!Application.dataPath.Contains("Brawl Fortress")) return "wrong project";
+        var mats = ItemMaterials();
+        foreach (var m in mats) ApplyItem(m);
+        AssetDatabase.SaveAssets();
+        string r = "toy shader on " + mats.Count + " workshop item / weapon materials";
+        Debug.Log("[ToyShaderSetup] " + r);
+        return r;
+    }
+
+    [MenuItem("Tools/Characters/Toy Shader/Revert Workshop Items To FlatKit")]
+    public static string RevertItems()
+    {
+        if (!Application.dataPath.Contains("Brawl Fortress")) return "wrong project";
+        var mats = ItemMaterials();
+        foreach (var m in mats) Revert(m);
+        AssetDatabase.SaveAssets();
+        return "FlatKit on " + mats.Count + " workshop item / weapon materials";
+    }
 }
