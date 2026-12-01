@@ -1541,6 +1541,19 @@ Bẫy đã gặp trong lượt này (mỗi cái đã làm hỏng một nhân v�
 Không sửa (là vẽ của Meshy, không phải lỗi lưới / UV): các mảng bóng tối răng cưa trên vải (Pyro vai, Soldier lưng), vết đốm
 cam trên chụp tai nghe Scout, mặt trước đầu (mắt, răng, miệng: luôn bỏ qua). Chưa xem trong trận thật / trên điện thoại.
 
+### 16.18 Mũ bảo hộ Engineer: màu + chấm trên mũ (1 Dec 2026)
+
+- Màu (Tho: "sáng hơn, tươi hơn" -> "sáng quá, cho màu cam một tí" -> "tối quá"): texture `ToyNEngineer12` (mũ trung bình
+  243/160/2), rồi `ToyNEngineer13` = 12 với các texel vàng sẫm của mũ nâng lên >= 0.93 x độ sáng trung vị của mũ.
+- Chấm / vệt tối trên mũ (Tho: "hình như là nó bị hở mesh"): không phải lỗ, mà là (1) mặt gập ngược (cull = thấy nền
+  qua mũ), (2) mặt có UV chạm sang texel khác màu (mesh trận, do decimate), (3) texel cam sẫm do Meshy bake, (4) normal
+  gồ ghề: với terminator hẹp của shader toon, mỗi mặt hơi nghiêng thành một tam giác tối cứng. Thứ tự trên blend
+  (backup `blend/ToyNEngineer_prehat.blend`): `toy_clean/hat_fix.py`, `hat_uv.py`, `hat_folds.py`, `hat_texel.py`,
+  `hat_normals.py <tex> 1 4 7` (custom normal của mũ = trung bình mặt mũ trong bán kính 4 / mesh trận 7), rồi
+  `export_cls.py -- Engineer` và BuildNew. `hat_smooth.py` (làm mượt vị trí) KHÔNG dùng: làm mất gờ trên đỉnh mũ.
+  `hat_poke.py` tìm đầu xuyên qua mũ: không có.
+- Đã kiểm: render Home + góc camera trận (`preview/shader1201/hat_fix_cmp.png`, hat8_*). Chưa xem trên điện thoại.
+
 ## 17. Boss Hale toy (30 Nov 2026) — Humanoid, không bake clip
 - Concept: images/43.webp. Một mesh Meshy (Smart Topology, Meshy 7, 30k), KHÔNG LOD, không bản A/B: boss không có ở Home.
 - Blender: `blend/ToyNHale.blend` (rig theo tên xương cũ `bip_*`, skin), `export/ToyNHaleRig.json`. Xuất
