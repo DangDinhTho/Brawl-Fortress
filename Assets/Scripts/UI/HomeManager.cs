@@ -66,7 +66,9 @@ public class HomeManager : MonoBehaviour
 
         resourceManager.Init();
 
-        team = CharacterSave.GetLastTeam();
+        // Home character colour: red 3 times as likely as blue (Tho, 1 Dec 2026). Was the last room's team
+        // (CharacterSave.GetLastTeam); this is also the team a room tries first (PopupInsideRoom).
+        team = UnityEngine.Random.value < 0.75f ? Team.red : Team.blue;
         characterPref = CharacterSave.getMainCharacterPref();
         //ConfigManager.itemConfigs.Add(ItemId.demoman_bruces_bonnet, new ItemConfig() { itemId = ItemId.demoman_bruces_bonnet, slot = ItemType.helmet, tf2Classes = new List<TF2Class> { TF2Class.demoman } });
         CreateCharacter();
@@ -182,11 +184,9 @@ public class HomeManager : MonoBehaviour
         remotePlayer.SetMeshTeam(team);
         if (characterPref.itemLoadOut != null)
         {
-            CharacterConfig characterConfig = ConfigManager.GetCharacterConfig(characterPref.tF2Class);
-            ItemType itemWeaponDefault = (ItemType)Enum.Parse(typeof(ItemType), characterConfig.defaultWeapon.ToString());
-            // The Spy's menu clips (SelectionMenu_*) are made for the knife, as in the select-character popup; with the
-            // revolver (his defaultWeapon) it hung upside down beside the fist in Home (Tho, 29 Nov 2026: "Cầm dao ở home")
-            if (characterPref.tF2Class == TF2Class.spy) itemWeaponDefault = ConfigManager.classMenuWeapon[TF2Class.spy];
+            // Home plays the select-character popup's "Menu" animation (Tho, 1 Dec 2026), so it holds the popup's weapon
+            // (ConfigManager.classMenuWeapon: the menu clips are made for it; Engineer = Wrench, Spy = Knife, Medic = MedicGun)
+            ItemType itemWeaponDefault = ConfigManager.classMenuWeapon[characterPref.tF2Class];
             //remotePlayer.Equipt(characterPref.itemLoadOut[itemWeaponDefault]);
             
             foreach (var loadoutItem in characterPref.itemLoadOut)
@@ -197,6 +197,9 @@ public class HomeManager : MonoBehaviour
 
             remotePlayer.SwitchWeaponItem(itemWeaponDefault);
         }
+        // same as PopupSelectClass.OnSelectClass: the class's SelectionMenu clip, then the controller's idle
+        if (remotePlayer.playerAnimator != null && remotePlayer.playerAnimator.Animator != null)
+            remotePlayer.playerAnimator.Animator.SetTrigger("Menu");
         if (toyProportions != null) toyProportions.ApplyShowcase(); // the Home idle with no weapon, when the character has one
     }
 
