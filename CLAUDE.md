@@ -254,8 +254,15 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   camera (`_LightDirView`, view space; `_UseSceneLight` 1 = map sun), so Home / popup / every map look the same. Keeps
   stencil bit 64 (FootRing), `_Color` / `_ColorDim` (CharacterFx hit flash), `_MainTex` (SpyCloakFx). Menus
   `Tools/Characters/Toy Shader/Apply Soft Toy Shader` / `Revert To FlatKit` (`ToyShaderSetup`; FlatKit values stay in
-  the .mat files); `ToyCharacterBuilder.BuildRig` applies it to the materials it makes. Not changed: weapons, cosmetics,
-  the Pyro tank / Medic pack (old shared FlatKit materials). Compiles for Metal / GLES3 / Vulkan; seen in editor
+  the .mat files); `ToyCharacterBuilder.BuildRig` applies it to the materials it makes. **Workshop items** (1 Dec 2026,
+  Tho: same style for the workshop items): the 999 FlatKit materials of `Resources/WorkShop/Items` + `Resources/Weapons`
+  (cosmetics, taunt props, weapons, their MeshDynamicColor team lists) use it too, same Toon values, `_OutlineWidth` 0:
+  ToyOutline already puts worn / held items into the character's EPO silhouette. Menus `.../Apply Toy Shader To Workshop
+  Items` / `Revert Workshop Items To FlatKit` (`ToyShaderSetup.ApplyItems`); done the first time by editing the .mat
+  files on disk (`Tools/CharArt/toy_clean/items_toy_shader.py apply`, Unity MCP was down). Side effect: items on a
+  character without ToyOutline (MvM robots, old TPS fallback) have no outline any more. Checked: editor renders of 3
+  items on each of the 9 toys (`Tools/CharArt/preview/items1201/items_cmp.png`) and Play mode Home (Engineer + 3
+  cosmetics + shotgun: EPO targets = body, gun, items, one black silhouette). Weapons in a match, phone not checked. Not changed: the Pyro tank / Medic pack (old shared FlatKit materials). Compiles for Metal / GLES3 / Vulkan; seen in editor
   previews only. Gotcha met: 4 red toy textures (Pyro8, Engineer9, Sniper6, Spy15) were BLACK in the Library import
   cache (blit mean 0) after files were overwritten before import: force-reimport fixed them; check a texture with a
   Graphics.Blit mean when a character renders black.
