@@ -1503,6 +1503,44 @@ bones) is turned about the wrist so the tunnel lies along the grip; then the gun
 moved fist. Side effect: the wrist is straighter (stand 42 -> 28 deg, runN 53 -> 31). Rule: for anything that aims,
 never turn the item to fit the hand; turn the hand. Check the barrel direction in the clip after every grip change.
 
+### 16.17 Dọn chấm màu / UV lạc / mặt lật trên cả 9 nhân vật (1 Dec 2026)
+
+Tho: "nhiều chỗ đang bị hở hoặc bị lem màu hoặc bị có các chấm màu lạc lốm đốm". Công cụ: `Tools/CharArt/toy_clean/`
+(`run.sh "Cls:TexCũ:TexMới ..."`, cần biến `TOY_CLEAN_WORK` = thư mục tạm có `d/` và `tex/`). Mỗi nhân vật: sao lưu blend
+một lần (`ToyN<Class>_preclean.blend`; lượt này: `_pre1201.blend`) -> `clean_faces.py` -> `flip_faces.py` -> `dump.py` ->
+`bluefix.py` -> `export_cls.py` (chỉ `ta.export`, giữ clip và `.shapes.json`) -> `install.py` (PNG mới + .meta chép từ
+texture cũ với guid mới, sửa `build.json`) -> Unity `ImportAsset` + `ToyNightRun.BuildNew` -> `Preview` trước / sau, so
+bằng `dz.py` (cắt quanh các điểm ảnh đổi).
+
+| Thấy | Nguyên nhân thật | Sửa (công cụ) |
+|---|---|---|
+| Mảng đen / tam giác tối trên vải (Scout: tay áo phải) | mặt vá lỗ có 3 góc UV dồn vào MỘT texel tối ở mép mảng UV (`fix_stretched_uv` chọn texel góc của mặt bên cạnh, nằm sát rìa) | `clean_faces`: mặt có màu khác hẳn vùng 3D quanh nó (cùng mảnh lưới, bán kính 0,014 x cao) -> UV = TÂM của mặt bên cạnh hợp màu nhất (tâm nằm trong mảng, không dính rìa) |
+| Chấm đỏ trên thẻ bài, móc dây đeo, vết hồng trên da ở đội xanh | màu đỏ của Meshy mà `team_textures` không coi là vải | `bluefix`: cụm mặt còn đỏ thắm (b >= 0,85 g: không bắt tóc nâu / cam) ở bản xanh -> màu vòng quanh, giữ độ sáng từng texel |
+| Khe đen "hở" | mặt quấn ngược (Unity bỏ mặt sau) | `flip_faces`: chỉ mặt NGƯỢC VỚI MỌI mặt kề, pháp tuyến cũ chạm thân ở xa (> 0,03 cao) và pháp tuyến mới thoáng |
+| Lỗ nhỏ 3-6 cạnh trong bảng `open_edges` | KHÔNG phải lỗ: tam giác lẻ (vây) của Meshy, `holes_fill` không tạo mặt nào | bỏ qua |
+
+Bẫy đã gặp trong lượt này (mỗi cái đã làm hỏng một nhân vật trước khi có luật chặn):
+- So màu với vùng 3D quanh mặt trên CÙNG mảnh lưới: thẻ bài và áo Scout là một mảnh -> mặt áo cạnh thẻ thành xám. Luật:
+  cụm "lạc" phải là đảo màu (< 15 % mặt viền quanh nó cùng màu) và vải đội (đỏ ở bản đỏ VÀ xanh ở bản xanh) không bao giờ
+  là chấm (Soldier: mặt áo kẹt ở đầu dây đeo thành đen; Medic: cổ găng thành trắng).
+- Mặt lót trong (vạt áo Medic, trong tay áo) được tô tối CỐ Ý: tia theo pháp tuyến chạm thân trong 0,08 x cao -> bỏ qua.
+- Mặt dưới của dây đeo nằm sát áo cũng "ngược với mọi mặt kề" (dây một mặt rộng): lật nó làm lộ tam giác đen (Soldier).
+- Cà vạt Medic đội xanh giữ đỏ như cũ (`bluefix` KEEP): đổi sang màu vòng quanh thì thành trắng.
+- Bash: `"$W\\d\\${c}_x.json"` không thay `${c}` (ra file tên `d${c}_x.json`): dùng `/`. Blender thoát không đóng file:
+  ghi json bằng `with open`.
+- Chênh sáng "trước / sau" khi nhìn ảnh thu nhỏ đặt cạnh nhau là ảo giác: đo trung bình chênh lệch điểm ảnh (~0).
+- **`ta.export` ghi lại `build.json` với `texture` = thuộc tính scene `tex_name` của blend**: xuất lại sau `install.py`
+  là Unity dựng với texture CŨ (Medic bị một lần). `set_tex.py` lưu tên mới vào blend trước khi xuất (đã có trong
+  `run.sh`); sau mỗi `BuildNew` kiểm vật liệu `ToyBody` của prefab.
+- Còn vài mặt vạt áo Medic qua được phép thử tia: `revert_uv.py <blend sao lưu> <clean.json>` trả UV cũ cho mọi mặt bị
+  đổi từ tối sang sáng (15 mặt Medic). Heavy / Sniper cũng có 4 mặt như thế ở bàn tay (chấm tối -> da): để nguyên.
+- Kết quả lượt này: texture `ToyNScout8`, `ToyNSoldier16`, `ToyNPyro8`, `ToyNDemoman9`, `ToyNHeavy9`, `ToyNEngineer9`,
+  `ToyNMedic8`, `ToyNSniper6`, `ToyNSpy15`; blend trước khi dọn: `blend/ToyN<Class>_pre1201.blend`; ảnh Unity trước / sau:
+  `preview/check1201/before_* / after_*` (màn chọn nhân vật, yaw 160 và 20, hai đội, 1800 px).
+
+Không sửa (là vẽ của Meshy, không phải lỗi lưới / UV): các mảng bóng tối răng cưa trên vải (Pyro vai, Soldier lưng), vết đốm
+cam trên chụp tai nghe Scout, mặt trước đầu (mắt, răng, miệng: luôn bỏ qua). Chưa xem trong trận thật / trên điện thoại.
+
 ## 17. Boss Hale toy (30 Nov 2026) — Humanoid, không bake clip
 - Concept: images/43.webp. Một mesh Meshy (Smart Topology, Meshy 7, 30k), KHÔNG LOD, không bản A/B: boss không có ở Home.
 - Blender: `blend/ToyNHale.blend` (rig theo tên xương cũ `bip_*`, skin), `export/ToyNHaleRig.json`. Xuất
