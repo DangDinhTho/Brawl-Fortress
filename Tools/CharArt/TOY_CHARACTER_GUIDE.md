@@ -1554,6 +1554,37 @@ cam trên chụp tai nghe Scout, mặt trước đầu (mắt, răng, miệng: l
   `hat_poke.py` tìm đầu xuyên qua mũ: không có.
 - Đã kiểm: render Home + góc camera trận (`preview/shader1201/hat_fix_cmp.png`, hat8_*). Chưa xem trên điện thoại.
 
+
+### 16.19 Vết lem / chấm lạc trên quần áo (2 Dec 2026)
+
+Tho: "quần medic, quần scout, áo quần engineer, quần soldier, áo quần spy vẫn đang có một số vết màu lạc, lem".
+- Nguyên nhân chính KHÔNG ở texture: render tắt bóng (`_ShadeStrength` 0) thì quần một màu phẳng. Các mảng tối răng cưa là
+  terminator hẹp của shader toon (`ToyShaderSetup.Toon`) trên bề mặt lồi lõm của Meshy, giống chấm trên mũ Engineer (16.18).
+- Phụ: (1) mặt quần mà tam giác UV lấn sang mảng texel màu khác (vệt đỏ / da trên quần, nhất là mesh trận đã decimate);
+  (2) cạnh UV nằm sát mép mảng texel khác màu: lọc bilinear / mipmap kéo màu đó vào (vệt đỏ mảnh trên quần Soldier).
+- Công cụ: `toy_clean/cloth_normals.py -- <tex> 1 <r_home> <r_lod> <tol> "<seeds>" [zmax | zmin:zmax] [speck] [texel]`
+  (in Blender, trên blend của nhân vật; "-" thay cho 1 = chỉ in vùng). Vùng áo / quần = các mặt nối cạnh từ seed có màu
+  (trung bình 10 mẫu) cách màu seed < tol (seed "x,y,z@r,g,b" cho màu luôn). Normal: MỘT normal cho mỗi đỉnh = trung bình
+  normal các mặt trong bán kính (cùng hướng, dot > 0.5), ghi custom normal (lấy theo từng góc mặt thì mesh trận lộ mặt
+  tam giác). texel: mặt có mẫu (11x11) rơi vào texel cách màu vải > texel (nới thêm 2 texel) lấy UV tâm của mặt vải sạch
+  bên cạnh; mặt ở mép vùng cần >= 15 % mẫu sai (mép vải chống răng cưa là bình thường). Rồi `export_cls.py -- <Class>` và
+  `ToyNightRun.BuildNew`.
+- Lệnh đã chạy (blend sao lưu `blend/ToyN<Class>_prenormals.blend`; Engineer chạy 2 lần: quần + yếm rồi áo):
+  Medic `ToyNMedic8 1 6 8 30 "-10,0,32;10,0,32" 1000 0 60`; Scout `ToyNScout8 1 6 8 30 "-12,0,38;12,0,38" 58 4 60` (58: tới
+  sát thắt lưng, 54 để lại mảng tối răng cưa dưới thắt lưng ở mesh trận); Engineer quần `ToyNEngineer13 1 6 8 22
+  "±10,0,25 / ±10,0,48 / 0,±15,72 @20,5,18" 1000 0 60`, áo `45 "±28,0,82@183,8,36" 1000 0` (không texel: giữ huy hiệu tay
+  áo); Soldier `ToyNSoldier16 1 6 8 24 "-9,0,28;9,0,28" 15:40 4 50` (15: ống quần phủ tới z 15, ủng gần cùng màu);
+  Spy (cả bộ vest) `ToyNSpy15 1 6 8 40 "-9,0,30;9,0,30;-25,0,80;25,0,80" 1000 0 90`.
+- Không phải lỗi: chấm cam trên quần Scout / Soldier ở ảnh tư thế nghỉ = đầu ngón tay chạm đùi (tay buông theo tư thế A),
+  không thấy khi có anim. Spy: vài đường viền ve áo vẽ tối mờ đi (texel 90).
+- Ảnh trước / sau: `preview/clothes1202/` (`<Class>_*` trước, `after_<Class>_*` sau, `cmp_*` ghép; tư thế nghỉ, yaw 160 /
+  20 / 250, hai đội, mesh Home và mesh trận, 1600 px). Chưa xem trong trận thật / trên điện thoại.
+- Medic thêm (Tho: "làm luôn"; blend trước bước này `blend/ToyNMedic_precoat.blend`), chạy sau bước quần: áo khoác
+  `ToyNMedic8 1 10 12 40 "0,±15,55 / ±22,0,75 / 0,±15,30 / 0,-12,82 / ±25,0,88 @200,170,170" 1000 0` (bán kính 6 / 8 còn
+  nếp răng cưa ở vai); găng `1 4 6 40 "±36,0,55@195,5,38" 1000 0` (bán kính nhỏ: ngón tay); áo sơ mi trước ngực là mảnh
+  riêng, sáng hơn: `1 8 10 30 "0,-16,80 / ±6,-16,79 @210,188,184" 1000 0` (không speck / texel: giữ cúc áo, huy hiệu).
+  Ảnh `preview/clothes1202/coat_Medic_*`, ghép `cmp_Medic_coat.png`. Vai (nhìn nghiêng) còn hơi gợn.
+
 ## 17. Boss Hale toy (30 Nov 2026) — Humanoid, không bake clip
 - Concept: images/43.webp. Một mesh Meshy (Smart Topology, Meshy 7, 30k), KHÔNG LOD, không bản A/B: boss không có ở Home.
 - Blender: `blend/ToyNHale.blend` (rig theo tên xương cũ `bip_*`, skin), `export/ToyNHaleRig.json`. Xuất
