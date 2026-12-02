@@ -358,6 +358,16 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   trading list, reward / crate popups. The loadout panel's brown TF2 background is now the blue Background_06 of the
   other popups (class name and dotted line white), also done by the same menu.
 
+## Character names (2 Dec 2026)
+- Display names were renamed away from TF2 (Tho may still say the old name; ids / enum `TF2Class`, prefabs, Title
+  Data keys are UNCHANGED): Scout = **Dash**, Soldier = **Sarge**, Pyro = **Scorch**, Demoman = **Kaboom**, Heavy =
+  **Brick**, Engineer = **Rivet**, Medic = **Doc**, Sniper = **Hawk**, Spy = **Shade**, boss Saxton Hale = **Brutus**
+  (maps "Brutus' Jungle" / "Brutus' Mesa"); Yeti stays Yeti. Same Latin name in all 5 languages (Main.csv keys
+  `scout`...`spy`, `Boss_hale`, `boss_name_hale`); `<class>_desc` rewritten with the new names, no TF2 lore.
+- Where shown: Main.csv everywhere; PopupSelectClass cards through `UIClassItem.txtName` (the prefab text is a
+  placeholder), its header = `Localize(class).ToUpper()` (it used to look up a missing "DEMOMAN" key); the boss's
+  in-match name is the string in `JungleModeManager.CreateBoss` ("Brutus" / "Yeti").
+
 ## Class emblems (2 Dec 2026)
 - Tho's round class emblems (red / blue per class) = `Assets/GUIComplete/class_icons/class_emblem_<class>_<red|blue>.png`
   (256 px, in ClassIconAtlas through its folder packable), cut from his sheet by `Tools/IconSheet/class_emblems/cut_emblems.py`

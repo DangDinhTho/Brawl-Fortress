@@ -8,14 +8,12 @@ public class UIClassItem : MonoBehaviour
     public TF2Class tF2Class;
     public PopupSelectClass popupSelectClass;
     public TMP_Text txtPlayCount;
-    // Start is called before the first frame update
-    void Start()
-    {
-        
-    }
+    // the card's class name: shown from Main.csv (key = class id), the prefab text is only a placeholder
+    public TMP_Text txtName;
 
     private void OnEnable()
     {
+        if (txtName != null) txtName.text = LocalizationManager.Localize(tF2Class.ToString());
         txtPlayCount.text = PlayerPrefs.GetInt($"ClassPlayCount_{tF2Class}", 0).ToString();
     }
 

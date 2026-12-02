@@ -119,7 +119,7 @@ public class PopupSelectClass : PopupBase
 
     public void OnSelectClass(TF2Class tF2Class)
     {
-        txtClassHeader.text = LocalizationManager.Localize(tF2Class.ToString().ToUpper());
+        txtClassHeader.text = LocalizationManager.Localize(tF2Class.ToString()).ToUpper();
         txtClassDescription.text = LocalizationManager.Localize($"{tF2Class}_desc");
         //StopAllCoroutines();
         //StartCoroutine(SwitchWeaponDelay(tF2Class));

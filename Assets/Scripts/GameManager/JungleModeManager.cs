@@ -76,7 +76,7 @@ public class JungleModeManager : MonoBehaviour
 
         // Hale or Yeti depending on the map (was always Hale)
         bool yeti = bossType == TF2Class.yeti;
-        var playerName = yeti ? "Yeti" : "Hale";
+        var playerName = yeti ? "Yeti" : "Brutus"; // display name (Hale was renamed Brutus, Dec 2026)
         object[] info = { bossType, Team.blue, playerName };
         // one network boss prefab for every boss: TF2Boss loads the model Characters/Boss/Boss_{bossType}
         GameObject bot = PhotonNetwork.Instantiate("Boss_Hale", spawnPos.position, spawnPos.rotation, 0, info);
