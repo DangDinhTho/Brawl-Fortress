@@ -1584,6 +1584,30 @@ Tho: "quần medic, quần scout, áo quần engineer, quần soldier, áo quầ
   nếp răng cưa ở vai); găng `1 4 6 40 "±36,0,55@195,5,38" 1000 0` (bán kính nhỏ: ngón tay); áo sơ mi trước ngực là mảnh
   riêng, sáng hơn: `1 8 10 30 "0,-16,80 / ±6,-16,79 @210,188,184" 1000 0` (không speck / texel: giữ cúc áo, huy hiệu).
   Ảnh `preview/clothes1202/coat_Medic_*`, ghép `cmp_Medic_coat.png`. Vai (nhìn nghiêng) còn hơi gợn.
+- Da mặt (Tho: "mặt engineer, medic, soldier đang hơi gồ ghề, cho mịn hơn"; blend trước bước này
+  `blend/ToyN<Class>_preface.blend`): `cloth_normals.py -- <tex> 1 5 7 40 "<má trái>;<má phải>" 1000 0`, seed không màu (màu
+  da lấy quanh seed): Medic `-14,-14,105;14,-14,105;0,-14,118` (seed ở trán cao hơn rơi vào tóc), Engineer
+  `-16,-14,100;16,-14,100`, Soldier `-12,-14,100;12,-14,100` (râu lún phún cùng vùng). Bán kính nhỏ (5 / 7) để giữ mũi, cằm.
+  Mắt, lông mày, răng, môi, kính khác màu nên không bị đụng; không speck / texel (đè UV quanh miệng làm mất nét môi). Đã
+  kiểm khép miệng + nhắm mắt (`PreviewMouth` / `PreviewBlink` 100): không lỗi. Còn lại: đốm râu vẽ trong texture ở cằm
+  Soldier trên mesh trận. Ảnh `preview/clothes1202/face_*`, ghép `cmp_face_<Class>.png`, `cmp_mouth.png`.
+
+
+### 16.20 Làm mượt toàn thân cả 9 nhân vật (2 Dec 2026)
+
+Tho: "làm kiểu mịn như thế này cho tất cả material của tất cả nhân vật luôn".
+- Công cụ: `toy_clean/body_normals.py -- <tex> 1 6 8 0 12` (bán kính 6 mesh Home / 8 mesh trận, tol 0 = cả lưới là MỘT
+  vùng). Mỗi đỉnh một normal = trung bình normal các mặt trong bán kính, chỉ mặt cùng hướng (dot > 0.5) nên nếp gấp thật
+  (gờ mũ, đế giày, mép vạt áo) vẫn giữ. `-` thay cho 1 = chỉ in số liệu.
+- Bẫy: thử tách vùng theo màu (tol 40) thì normal bị gãy ở mọi ranh giới màu; ở ranh giới hai màu gần nhau (áo đỏ /
+  quần đỏ sẫm của Pyro) mesh trận hiện gai tối dưới thắt lưng. tol 0 thì hết.
+- Thứ tự: blend sạch -> `body_normals` -> các bước riêng của 16.19 (chạy lại sau, đè lên vùng của chúng: bán kính lớn
+  cho áo khoác / áo sơ mi Medic, dọn vệt UV ở quần Medic / Scout / Engineer / Soldier, bộ vest Spy). Găng tay Medic, áo
+  Engineer và mặt (16.19) không chạy lại: bước toàn thân đã phủ. Pyro, Demoman, Heavy, Sniper chỉ chạy bước toàn thân
+  (sao lưu `blend/ToyN<Class>_prebody.blend`); 5 nhân vật kia chạy lại từ `blend/ToyN<Class>_prenormals.blend`.
+- Đã kiểm: Home + mesh trận, hai đội, yaw 160 / 20 / 250, khép miệng + nhắm mắt (`preview/body1202/`: `before_*` = trạng
+  thái sau 16.19, `after_*`, ghép `cmp_<Class>_*`, `mouth_all.png`, tổng hợp `body_cmp.png`). Còn: tay Heavy trên mesh
+  trận vẫn góc cạnh (lưới decimate thô), băng đạn Heavy là khối răng cưa do lưới. Chưa xem trong trận / trên điện thoại.
 
 ## 17. Boss Hale toy (30 Nov 2026) — Humanoid, không bake clip
 - Concept: images/43.webp. Một mesh Meshy (Smart Topology, Meshy 7, 30k), KHÔNG LOD, không bản A/B: boss không có ở Home.
