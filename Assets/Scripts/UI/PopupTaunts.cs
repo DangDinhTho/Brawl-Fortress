@@ -7,34 +7,36 @@ public class PopupTaunts : PopupBase
     //public GameObject tauntItemPref;
     public Transform tauntsContainer;
     private List<UserItem> allTaunt;
-    private bool inited;
-    
+
     public override void OnCreate(params object[] args)
     {
         //tauntItemPref.SetActive(false);
         base.OnCreate(args);
-        
-        if (!inited)
-        {
-            int i = 0;
-            //allTaunt = CheatAllTaunt(ArenaManager.Instance.mainPlayer.tF2Class);
-            allTaunt = GameManager.instan.userData.GetUserTaunts();
-            if(allTaunt == null || allTaunt.Count == 0)
-            {
 
-            }
-            else
+        // Rebuilt on every open (cheap, pooled items): the class may have changed since last time, and the
+        // taunts the current class can play are listed first, the greyed ones (other classes) after them.
+        int i = 0;
+        allTaunt = GameManager.instan.userData.GetUserTaunts();
+        if (allTaunt != null && allTaunt.Count > 0)
+        {
+            var player = ArenaManager.Instance != null ? ArenaManager.Instance.mainPlayer : null;
+            var sorted = new List<UserItem>(allTaunt.Count);
+            var greyed = new List<UserItem>();
+            foreach (var t in allTaunt)
             {
-                for (; i < allTaunt.Count; i++)
-                {
-                    var item = GUIManager.instan.CreateListItem<UITauntItemButton>(tauntsContainer, i);
-                    item.Init(allTaunt[i], this);
-                }
+                bool usable = player == null
+                    || UITauntItemButton.CanUse(t.itemId, ConfigManager.GetTauntFromItemId(t.itemId), player.tF2Class);
+                (usable ? sorted : greyed).Add(t);
             }
-            GUIManager.instan.CleanListItem(tauntsContainer, i);
-            inited = true;
+            sorted.AddRange(greyed);   // stable: each group keeps the inventory order
+
+            for (; i < sorted.Count; i++)
+            {
+                var item = GUIManager.instan.CreateListItem<UITauntItemButton>(tauntsContainer, i);
+                item.Init(sorted[i], this);
+            }
         }
-        
+        GUIManager.instan.CleanListItem(tauntsContainer, i);
     }
 
     //private Taunt[] CheatAllTaunt(TF2Class mainPlayerClass)

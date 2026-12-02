@@ -126,10 +126,25 @@ public class PopupEngineerBuilder : PopupBase
         }
     }
 
+    /// <summary>Metal the building costs (Blueprint.expRequired).</summary>
+    public int MetalCost(BuildableType type)
+    {
+        if (engineerBlueprint == null || !engineerBlueprint.blueprints.ContainsKey(type)) return 0;
+        return engineerBlueprint.blueprints[type].expRequired;
+    }
+
+    /// <summary>Metal the Engineer has now (Wrench.exp).</summary>
+    public int Metal => wrench != null ? wrench.exp : 0;
+
+    public bool CanAfford(BuildableType type) => Metal >= MetalCost(type);
+
     public void SelectBuildableType(BuildableType type)
     {
-        if(wrench.exp < engineerBlueprint.blueprints[type].expRequired)
+        if (!CanAfford(type))
         {
+            var font = uiBuilderItems.TryGetValue(type, out var ui) && ui.txtStatus != null ? ui.txtStatus.font : null;
+            Toast.Show(string.Format(LocalizationManager.Localize("build_not_enough_metal"),
+                Metal, MetalCost(type)), font);
             return;
         }
 

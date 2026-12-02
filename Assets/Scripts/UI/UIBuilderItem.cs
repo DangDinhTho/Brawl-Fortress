@@ -22,6 +22,7 @@ public class UIBuilderItem : MonoBehaviour
         txtStatus.text = "BUILT";
         txtStatus.color = new Color(0.45f, 1f, 0.3f);
         buildedObj.SetActive(true);
+        RefreshAffordable();
     }
 
     public void InitEmpty()
@@ -30,14 +31,28 @@ public class UIBuilderItem : MonoBehaviour
         txtStatus.text = "BUILD";
         txtStatus.color = new Color(1f, 0.85f, 0.25f);
         buildedObj.SetActive(false);
+        RefreshAffordable();
     }
 
+    /// <summary>Grayscale icon when this building is not built yet and the Engineer lacks the metal for it.</summary>
+    void RefreshAffordable()
+    {
+        bool built = entry != null && !entry.health.death;
+        bool gray = !built && popupEngineerBuilder != null && !popupEngineerBuilder.CanAfford(buildableType);
+        // The whole card (Card_UIBuilderItem: blue frame + name) turns gray, not just the icon: the teleporter
+        // icons are gray already, a gray icon alone did not show
+        var cardRoot = transform.parent != null && transform.parent.name.StartsWith("Card_") ? transform.parent.gameObject : gameObject;
+        var group = UIGrayscaleGroup.Of(cardRoot);
+        if (group.IsGray != gray || !initedGray) group.SetGray(gray);
+        initedGray = true;
+    }
+    bool initedGray;
 
-    //private void Update()
-    //{
-    //    //if(entry == null) return;
-    //    //direct
-    //}
+    // Metal changes while the popup is open (ammo packs, dispenser): follow it
+    private void Update()
+    {
+        RefreshAffordable();
+    }
 
     public void OnSelectClick()
     {
