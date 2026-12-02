@@ -13,7 +13,9 @@ public static class TicketAds
     {
         int needed = UnityEngine.Mathf.Max(1, ConfigManager.GetTicketCost(map));
         Action watch = ConfigManager.canGetTicketByAds ? (Action)(() => WatchAd(map, onGranted)) : null;
-        GUIManager.instan.CreatePopup<PopupTicketNotEnough>(needed, watch, (Action)(() => GUIManager.instan.CreatePopup<PopupStore>()), TicketsPerAd);
+        // [4] map + [5] onGranted: a pack bought from the popup's banner that covers the map closes it and goes on
+        GUIManager.instan.CreatePopup<PopupTicketNotEnough>(needed, watch, (Action)(() => GUIManager.instan.CreatePopup<PopupStore>()), TicketsPerAd,
+            map, onGranted);
     }
 
     static void WatchAd(Map map, Action onGranted)

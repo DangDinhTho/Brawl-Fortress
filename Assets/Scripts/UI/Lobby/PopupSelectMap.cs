@@ -322,7 +322,7 @@ public class PopupSelectMap : PopupBase
             if (!ConfigManager.CheckSelectMap(mapSelected))
                 TicketAds.Offer(mapSelected, () => { if (this == null) return; SetTicket(); RefreshCards(); });
             else
-                GUIManager.instan.CreatePopup<PopupConfirm>(string.Format(LocalizationManager.Localize("using_ticket_confirm"), cost),
+                TicketPrice.Confirm(mapSelected, cost,
                     (System.Action)(() =>
                     {
                         if (this == null) return;

@@ -37,6 +37,9 @@ public class ConfigManager
     public static int maxVideoPerDay = 5;
 
     public static bool canGetTicketByAds = true;
+    /// <summary>Title Data "ticket_offer_packs": IAP packs offered by the banner under PopupTicketNotEnough, in order;
+    /// the banner shows the first one still available (PackOffer.FirstAvailable). Default: the Gold Pack.</summary>
+    public static List<ItemId> ticketOfferPacks = new List<ItemId> { ItemId.brawl_valley_pack_1 };
     public static bool showBanner = false;
     public static bool showInterBackHome = true;
     public static bool showInterDie = false;

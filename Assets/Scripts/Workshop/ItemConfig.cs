@@ -46,6 +46,9 @@ public class PackData
     public ItemData[] itemDatas;
     public VirtualCurrncy[] currncies;
     public long expirationDate;
+    /// <summary>Catalog CustomData "once": true = the pack can be bought only once (gone once the player owns it).
+    /// brawl_valley_pack_first_purchase is always treated as once (PackOffer.IsOnce).</summary>
+    public bool once;
 }
 
 

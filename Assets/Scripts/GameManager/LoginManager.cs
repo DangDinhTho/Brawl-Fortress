@@ -625,6 +625,33 @@ public class LoginManager : MonoBehaviour
         return res;
     }
 
+    /// <summary>A list of ItemId names (JSON array or names separated by commas); unknown names are skipped.
+    /// null when the key is missing / empty / "null" (keep the default).</summary>
+    static List<ItemId> ParseItemNames(Dictionary<string, string> data, string key)
+    {
+        if (!data.TryGetValue(key, out var s) || string.IsNullOrWhiteSpace(s)) return null;
+        s = s.Trim();
+        if (s == "null") return null;
+        var names = new List<string>();
+        if (s.StartsWith("["))
+        {
+            try
+            {
+                foreach (var t in Newtonsoft.Json.Linq.JArray.Parse(s))
+                    if (t.Type != Newtonsoft.Json.Linq.JTokenType.Null) names.Add(t.ToString());
+            }
+            catch (Exception e) { Debug.LogError($"TitleData '{key}' parse error: {e.Message}"); return null; }
+        }
+        else names.AddRange(s.Split(new[] { ',', ';', ' ', '\t', '\r', '\n', '"' }, StringSplitOptions.RemoveEmptyEntries));
+        var res = new List<ItemId>();
+        foreach (var n in names)
+        {
+            if (Enum.TryParse(n.Trim(), true, out ItemId id) && Enum.IsDefined(typeof(ItemId), id) && !res.Contains(id)) res.Add(id);
+            else Debug.LogWarning($"TitleData '{key}': unknown item '{n}' skipped");
+        }
+        return res;
+    }
+
     static void ReadBool(Dictionary<string, string> data, string key, ref bool target)
     {
         if (data.TryGetValue(key, out var s) && bool.TryParse(s, out var v)) target = v;
@@ -710,6 +737,8 @@ public class LoginManager : MonoBehaviour
         ReadPositiveFloat(data, "cart_payload_speed_scale", ref ConfigManager.cartPayloadSpeedScale);
         ReadPositiveFloat(data, "bush_hp", ref ConfigManager.bushHp);
         ReadBool(data, "can_get_ticket_by_ads", ref ConfigManager.canGetTicketByAds);
+        var offerPacks = ParseItemNames(data, "ticket_offer_packs"); // packs of the banner under "not enough tickets"
+        if (offerPacks != null) ConfigManager.ticketOfferPacks = offerPacks;
         ReadBool(data, "show_banner", ref ConfigManager.showBanner);
         ReadBool(data, "multiplay", ref ConfigManager.multiplay);
         ReadBool(data, "show_inter_back_home", ref ConfigManager.showInterBackHome);

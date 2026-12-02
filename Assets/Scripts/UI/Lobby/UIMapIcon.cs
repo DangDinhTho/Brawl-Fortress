@@ -186,8 +186,7 @@ public class UIMapIcon : MonoBehaviour
         if (cost > 0 && popupSelectMap.mapSelected != map)
         {
             // tickets are only spent when the match starts; this just tells the price
-            GUIManager.instan.CreatePopup<PopupConfirm>(
-                string.Format(LocalizationManager.Localize("using_ticket_confirm"), cost), (Action)SetSelect);
+            TicketPrice.Confirm(map, cost, SetSelect);
             return;
         }
 

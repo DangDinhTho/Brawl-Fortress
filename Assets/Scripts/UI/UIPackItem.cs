@@ -64,8 +64,10 @@ public class UIPackItem : MonoBehaviour
         }
     }
 
+    private string GetPriceText() => PriceText(packConfig);
+
     /// <summary>Store price in the player's currency; falls back to the PlayFab "RM" price (cents, USD).</summary>
-    private string GetPriceText()
+    public static string PriceText(ItemConfig packConfig)
     {
         string local = IAPManager.instan != null ? IAPManager.instan.GetLocalizedPrice(packConfig.itemId.ToString()) : null;
         if (!string.IsNullOrEmpty(local)) return local;
@@ -76,8 +78,11 @@ public class UIPackItem : MonoBehaviour
         return "";
     }
 
-    public void OnBuyClick()
+    public void OnBuyClick() => Buy(packConfig);
+
+    public static void Buy(ItemConfig packConfig)
     {
+        if (packConfig == null) return;
         if (IAPManager.instan == null || !IAPManager.instan.IsInitialized)
         {
             GUIManager.instan.CreatePopup<PopupNotify>(LocalizationManager.Localize("disconected"));

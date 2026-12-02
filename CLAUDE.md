@@ -49,7 +49,14 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   to the mode's first visible map), `FirstMapOf` skips them, a room on one cannot be joined and a guest leaves when the
   host picks one (`UIRoomItem.UnavailableReason`, message `room_map_hidden`), a solo match that still asks for one plays
   the mode's first map (`ArenaManager.WaitLoadMap`, OfflineMode only). Old builds do not read it. Checked in Play mode
-  with Map_Brawl_Payload + Map_Brawl_MoonRail hidden).
+  with Map_Brawl_Payload + Map_Brawl_MoonRail hidden), `ticket_offer_packs` (2 Dec 2026; list of pack ItemIds, same
+  format as `free_map`, default `["brawl_valley_pack_1"]` = Gold Pack: the IAP pack banner (`UIPackBanner`) under
+  `PopupTicketNotEnough` shows the FIRST available one; `PackOffer.IsAvailable` = in the catalog with packData, not
+  expired, and not a once-only pack the player owns. Every bought pack lands in the inventory, so a pack is once-only
+  only through catalog CustomData `"once": true` in packData (first purchase pack always). Bought from the banner and the
+  map now affordable -> the popup closes and goes on (`onGranted`). Prefab parts built by `Tools/UI/Setup Ticket Popups`
+  (also the "xN" on the ticket icon of PopupTicketNotEnough and of PopupConfirm via `TicketPrice.Confirm`). Checked in
+  Play mode (Home); a real purchase not tried).
 - **Do not add new mode / weapon / map ids to Title Data until a store build that parses Title Data leniently is out**
   (old builds choke on unknown enum names). This includes `Map_Brawl_FrostPeak` and the Yeti boss maps.
 - Changes Tho still has to make on PlayFab: `battle_map_times`: Payload maps 210 (Map_Brawl_Payload 240), MvM maps 360

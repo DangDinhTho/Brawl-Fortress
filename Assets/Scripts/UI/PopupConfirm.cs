@@ -11,6 +11,8 @@ public class PopupConfirm : PopupBase
 
     public Text txtContent;
     public Image icon;
+    [Tooltip("Text on the icon, e.g. 'x3' tickets (args[6]); hidden when not given")]
+    public TMPro.TMP_Text txtIconBadge;
 
     public override void OnCreate(params object[] args)
     {
@@ -41,6 +43,13 @@ public class PopupConfirm : PopupBase
         // optional button labels: args[4] confirm, args[5] cancel (default: the localized OK texts)
         confirmLabel = args.Length > 4 ? args[4] as string : null;
         cancelLabel = args.Length > 5 ? args[5] as string : null;
+        // optional text on the icon: args[6] (e.g. "x3" tickets)
+        string badge = args.Length > 6 ? args[6] as string : null;
+        if (txtIconBadge)
+        {
+            txtIconBadge.gameObject.SetActive(!string.IsNullOrEmpty(badge) && icon.gameObject.activeSelf);
+            txtIconBadge.text = badge ?? "";
+        }
         ApplyLabels();
         if (gameObject.activeInHierarchy) StartCoroutine(ApplyLabelsNextFrame());   // after the labels localize themselves
     }

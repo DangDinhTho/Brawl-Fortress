@@ -13,15 +13,11 @@ public class PopupStore : PopupBase
     public void InitPacks()
     {
         var packConfigs = ConfigManager.GetItemConfigs(ItemType.Pack);
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         int index = 0;
         foreach (var packConfig in packConfigs)
         {
-            var packData = packConfig.itemProperties?.packData;
-            if (packData == null) continue; // pack without CustomData
-
-            if (packConfig.itemId == ItemId.brawl_valley_pack_first_purchase && GameManager.instan.userData.GetUserItem(ItemId.brawl_valley_pack_first_purchase) != null) continue;
-            if (packData.expirationDate > 0 && packData.expirationDate <= now) continue;
+            // no CustomData, expired, or a once-only pack already bought (CustomData "once", first purchase pack)
+            if (!PackOffer.IsAvailable(packConfig)) continue;
 
             var uiPackItem = GUIManager.instan.CreateListItem<UIPackItem>(packContainer, index);
             uiPackItem.SetData(packConfig);
