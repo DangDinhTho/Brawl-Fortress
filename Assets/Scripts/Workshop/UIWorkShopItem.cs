@@ -19,7 +19,7 @@ public class UIWorkShopItem : MonoBehaviour
     {
         this.itemConfig = itemConfig;
         icon.sprite = GUIManager.instan.GetItemIcon(itemConfig.itemId);
-        txtName.text = itemConfig.catalogItem.DisplayName;
+        txtName.text = itemConfig.DisplayName;
         if (itemConfig.catalogItem.VirtualCurrencyPrices.TryGetValue("GK", out var price))
         {
             txtPrice.gameObject.SetActive(true);

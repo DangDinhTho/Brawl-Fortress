@@ -11,6 +11,9 @@ public class ItemConfig
     public List<TF2Class> tf2Classes;
     public ItemProperties itemProperties;
     public CatalogItem catalogItem;
+
+    /// <summary>Name shown to the player: ItemNames table, else the catalog DisplayName.</summary>
+    public string DisplayName => ItemNames.Of(itemId, catalogItem?.DisplayName);
 }
 
 public class UserItem

@@ -82,7 +82,7 @@ public class UICharacterInputController : MonoBehaviour
             weaponSelector.Add(i, weaponSlot);
             Dropdown.OptionData option = new Dropdown.OptionData()
             {
-                text = LocalizationManager.Localize(mainPlayer.FPSPlayer.weaponSlots.ElementAt(i).Value.weaponId.ToString()),
+                text = ItemNames.Of(mainPlayer.FPSPlayer.weaponSlots.ElementAt(i).Value.weaponId.ToString(), LocalizationManager.Localize(mainPlayer.FPSPlayer.weaponSlots.ElementAt(i).Value.weaponId.ToString())),
                 image = GUIManager.instan.itemIconAtlas.GetSprite(mainPlayer.FPSPlayer.weaponSlots.ElementAt(i).Value.weaponId.ToString())
             };
             optionDatas.Add(option);

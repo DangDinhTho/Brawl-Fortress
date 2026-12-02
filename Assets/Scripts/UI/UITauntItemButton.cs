@@ -22,7 +22,7 @@ public class UITauntItemButton : MonoBehaviour
         this.popupTaunts = _popupTaunts;
         config = ConfigManager.GetTauntConfig(taunt);
         icon.sprite = GUIManager.instan.GetItemIcon(_taunt.itemId);
-        txtTauntName.text = _taunt.itemInstance.DisplayName;
+        txtTauntName.text = ItemNames.Of(_taunt.itemId, _taunt.itemInstance.DisplayName);
         RefreshUsable();
     }
 

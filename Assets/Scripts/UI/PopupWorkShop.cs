@@ -174,7 +174,7 @@ public class PopupWorkShop : PopupBase
         }
 
         txtItemSelectedName.gameObject.SetActive(true);
-        txtItemSelectedName.text = itemConfig.catalogItem.DisplayName;
+        txtItemSelectedName.text = itemConfig.DisplayName;
 
         var prices = itemConfig.catalogItem.VirtualCurrencyPrices;
         if (prices != null && prices.TryGetValue("GK", out var price) && !IsAlreadyOwned(itemConfig))
@@ -228,7 +228,7 @@ public class PopupWorkShop : PopupBase
         }
 
         string confirmContent = string.Format(LocalizationManager.Localize("work_shop_buy_confirm"),
-            itemConfig.catalogItem.DisplayName, price);
+            itemConfig.DisplayName, price);
         GUIManager.instan.CreatePopup<PopupConfirm>(confirmContent, (Action)Buy, GUIManager.instan.GetItemIcon(itemPrevious));
     }
 

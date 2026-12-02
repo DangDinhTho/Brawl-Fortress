@@ -44,9 +44,9 @@ public class UILoadoutSlot : MonoBehaviour
             {
 
                 if (itemConfig != null && itemConfig.catalogItem != null)
-                    txtName.text = itemConfig.catalogItem.DisplayName;
+                    txtName.text = itemConfig.DisplayName;
                 else
-                    txtName.text = LocalizationManager.Localize(itemId.ToString());
+                    txtName.text = ItemNames.Of(itemId, LocalizationManager.Localize(itemId.ToString()));
             }
         }
 
@@ -89,9 +89,9 @@ public class UILoadoutSlot : MonoBehaviour
         {
            
             if (itemConfig != null && itemConfig.catalogItem != null)
-                txtName.text = itemConfig.catalogItem.DisplayName;
+                txtName.text = itemConfig.DisplayName;
             else
-                txtName.text = LocalizationManager.Localize(itemId.ToString());
+                txtName.text = ItemNames.Of(itemId, LocalizationManager.Localize(itemId.ToString()));
         }
     }
 

@@ -16,7 +16,7 @@ public class UICraftingItem : MonoBehaviour
     {
         this.itemConfig = itemConfig;
         icon.sprite = GUIManager.instan.GetItemIcon(itemConfig.itemId);
-        txtName.text = itemConfig.catalogItem.DisplayName;
+        txtName.text = itemConfig.DisplayName;
     }
 
 

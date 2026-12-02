@@ -23,7 +23,7 @@ public class UILoadoutItem : MonoBehaviour
         if (txtName)
         {
             if (itemConfig != null && itemConfig.catalogItem != null)
-                txtName.text = itemConfig.catalogItem.DisplayName;
+                txtName.text = itemConfig.DisplayName;
             else
                 txtName.text = LocalizationManager.Localize(itemId.ToString());
         }
@@ -59,7 +59,7 @@ public class UILoadoutItem : MonoBehaviour
         //if (txtName)
         //{
             //if (itemConfig != null && itemConfig.catalogItem != null)
-            //    txtName.text = itemConfig.catalogItem.DisplayName;
+            //    txtName.text = itemConfig.DisplayName;
             //else
         txtName.text = LocalizationManager.Localize("slot_empty");
         if (txtQuantity) txtQuantity.gameObject.SetActive(false);

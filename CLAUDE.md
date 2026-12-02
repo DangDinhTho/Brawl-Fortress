@@ -367,6 +367,13 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
 - Where shown: Main.csv everywhere; PopupSelectClass cards through `UIClassItem.txtName` (the prefab text is a
   placeholder), its header = `Localize(class).ToUpper()` (it used to look up a missing "DEMOMAN" key); the boss's
   in-match name is the string in `JungleModeManager.CreateBoss` ("Brutus" / "Yeti").
+- **Workshop item names** (2 Dec 2026): 582 items (cosmetics, taunts, weapons; not packs / crate / tickets) renamed in
+  the client, the PlayFab catalog DisplayName (TF2 names, generated from the ids) is NOT changed. Table
+  `Assets/Resources/ItemNames.csv` = `ItemId,OldName,NewName` (CRLF, no commas in values; the old -> new mapping:
+  look a name up there when Tho says an old item name). `ItemNames.Of(id, fallback)`; `ItemConfig.DisplayName` = table
+  name, else catalog name: used by workshop / crafting / craft result / loadout cards and slots / buy confirm / taunt
+  buttons / the in-match weapon dropdown. Old builds still show the catalog names. Names: English, <= 20 chars,
+  same in every language; generic weapons keep plain names (Shotgun, Minigun...). Not seen in Play mode yet.
 
 ## Class emblems (2 Dec 2026)
 - Tho's round class emblems (red / blue per class) = `Assets/GUIComplete/class_icons/class_emblem_<class>_<red|blue>.png`

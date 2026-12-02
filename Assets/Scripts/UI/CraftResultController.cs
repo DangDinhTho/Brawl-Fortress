@@ -26,7 +26,7 @@ public class CraftResultController : MonoBehaviour
         {
             icon.gameObject.SetActive(true);
             icon.sprite = GUIManager.instan.GetItemIcon(_itemId);
-            txtName.text = ConfigManager.GetItemConfig(_itemId).catalogItem.DisplayName;
+            txtName.text = ConfigManager.GetItemConfig(_itemId).DisplayName;
         }
     }
 
