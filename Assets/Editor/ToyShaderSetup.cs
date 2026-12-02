@@ -35,7 +35,7 @@ public static class ToyShaderSetup
     /// "hơi phẳng quá, tôi muốn style kiểu mảng sáng tối rõ ràng" (a stylised stone golem reference: two clear tones, lit
     /// side warm and bright, shadow side cool and darker, a soft but defined edge). Full light-to-shadow change, a narrow
     /// soft terminator, cool shadow tint, a faint top rim, no sheen.</summary>
-    public const float ToonSoftness = 0.16f;
+    public const float ToonSoftness = 0f;     // 2 Dec 2026: 0.16 -> 0, Tho wanted the terminator flat (the shader anti-aliases it over ~1 px)
     public static void Toon(Material m, float softness)
     {
         m.SetColor("_Color", Color.white);

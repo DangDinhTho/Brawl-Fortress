@@ -21,7 +21,7 @@ Shader "BrawlFortress/ToyCharacter"
         [Toggle] _UseSceneLight ("Use scene main light", Float) = 0
         _Wrap ("Wrap (soft terminator)", Range(0, 1)) = 0.45
         _RampCenter ("Shadow line", Range(-0.5, 0.8)) = 0.34
-        _RampSoftness ("Shadow line softness", Range(0.02, 1)) = 0.5
+        _RampSoftness ("Shadow line softness", Range(0, 1)) = 0.5
         _Brightness ("Lit brightness", Range(0.6, 1.6)) = 1.04
         _Saturation ("Saturation", Range(0.5, 1.6)) = 1.08
         _ShadeStrength ("Shading amount (0 = flat colour)", Range(0, 1)) = 1
@@ -103,7 +103,10 @@ Shader "BrawlFortress/ToyCharacter"
 
                 float ndl = dot(n, l);
                 float wrapped = (ndl + _Wrap) / (1.0 + _Wrap);
-                float ramp = smoothstep(_RampCenter - _RampSoftness * 0.5, _RampCenter + _RampSoftness * 0.5, wrapped);
+                // softness 0 = a flat, hard light / shadow edge (Tho, 2 Dec 2026: "vùng chuyển tiếp sáng tối đang bị blur
+                // quá, tôi muốn chỗ đó flat"), only anti-aliased over about one pixel (fwidth) so it does not stair-step
+                float halfW = max(_RampSoftness * 0.5, fwidth(wrapped) * 0.75);
+                float ramp = smoothstep(_RampCenter - halfW, _RampCenter + halfW, wrapped);
                 float shadowAtt = SHADOW_ATTENUATION(i);
                 ramp *= lerp(0.55, 1.0, shadowAtt);
 

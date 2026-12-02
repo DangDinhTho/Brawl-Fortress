@@ -275,7 +275,7 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   Hale / Yeti toys) use `BrawlFortress/ToyCharacter` (Assets/Shaders/ToyCharacter.shader) instead of FlatKit. Tho found the
   first glossy version "bóng quá", then a flat one (to hide the Meshy dents) "hơi phẳng quá"; he wants clear light /
   shadow blocks (a stylised stone-golem picture). Preset now `ToyShaderSetup.Toon`: `_ShadeStrength` 1, narrow soft
-  terminator (`_RampSoftness` 0.16, `_RampCenter` 0.38, `_Wrap` 0.25), cool shadow `_ColorDim` (0.58, 0.56, 0.76),
+  terminator FLAT since 2 Dec 2026 (`_RampSoftness` 0, was 0.16: Tho "blur quá"; the shader anti-aliases it over ~1 px with fwidth), `_RampCenter` 0.38, `_Wrap` 0.25), cool shadow `_ColorDim` (0.58, 0.56, 0.76),
   `_Brightness` 1.12, `_RimStrength` 0.1, no sheen. Old flat / glossy values are in the history comment of ToyShaderSetup.
 - **Toy outline = silhouette only, hidden by walls / grass** (2 Dec 2026). History: the shader's hull outline drew every
   crease of the face, then Easy Performant Outline (EPO, one target set per character) drew the silhouette but only
