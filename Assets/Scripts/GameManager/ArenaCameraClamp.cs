@@ -23,6 +23,17 @@ public class ArenaCameraClamp : CinemachineExtension
     [Tooltip("How far past the arena's sides the view may show at the screen's centre (m)")]
     public float sideMargin = 5f;
 
+    [Header("Keep the character well inside the screen (wins over the arena edges)")]
+    [Tooltip("The clamp never pushes the character farther from the screen's centre than this share of the half width " +
+             "(0..1): near a side the camera follows again past this point, even if the arena measure is too narrow")]
+    [Range(0.2f, 0.9f)] public float maxSideOffset = 0.45f;
+    [Tooltip("The clamp never leaves less ground than this behind the character, towards the bottom of the screen (m; " +
+             "default framing ~6.1 m)")]
+    public float minBehind = 4.5f;
+    [Tooltip("The clamp never leaves less ground than this ahead of the character, towards the top of the screen (m; " +
+             "default framing ~11 m)")]
+    public float minAhead = 8.5f;
+
     protected override void PostPipelineStageCallback(CinemachineVirtualCameraBase vcam, CinemachineCore.Stage stage, ref CameraState state, float deltaTime)
     {
         if (stage != CinemachineCore.Stage.Body || !ArenaBounds.TryGet(out Rect arena)) return;
@@ -68,6 +79,20 @@ public class ArenaCameraClamp : CinemachineExtension
         if (2f * halfW >= rMax - rMin) shiftR = (rMin + rMax) * 0.5f - centreR;
         else if (centreR - halfW < rMin) shiftR = rMin - (centreR - halfW);
         else if (centreR + halfW > rMax) shiftR = rMax - (centreR + halfW);
+
+        // never push the followed character towards the screen's edge more than the keep zone allows: only limits a
+        // shift, never adds one (Tho, 2 Dec 2026: running to the edge, the camera stopped too deep inside)
+        Transform follow = vcam.Follow;
+        if (follow != null)
+        {
+            Vector3 tp = follow.position;
+            float tS = Vector3.Dot(new Vector3(tp.x, 0f, tp.z), flatF), tR = Vector3.Dot(new Vector3(tp.x, 0f, tp.z), flatR);
+            if (shiftS > 0f) shiftS = Mathf.Min(shiftS, Mathf.Max(0f, tS - nearS - minBehind));
+            else if (shiftS < 0f && farOnGround) shiftS = Mathf.Max(shiftS, Mathf.Min(0f, tS - farS + minAhead));
+            float keep = halfW * maxSideOffset;
+            if (shiftR > 0f) shiftR = Mathf.Min(shiftR, Mathf.Max(0f, tR - centreR + keep));
+            else if (shiftR < 0f) shiftR = Mathf.Max(shiftR, Mathf.Min(0f, tR - centreR - keep));
+        }
 
         if (shiftS != 0f || shiftR != 0f) state.RawPosition = cam + flatF * shiftS + flatR * shiftR;
     }
@@ -118,6 +143,9 @@ public static class ArenaBounds
         xPos = Mathf.Max(xPos, sxMax - c.x + 4f); xNeg = Mathf.Max(xNeg, c.x - sxMin + 4f);
         rect = Rect.MinMaxRect(c.x - xNeg, c.z - zNeg, c.x + xPos, c.z + zPos);
         ready = true; owner = arena.GetInstanceID();
+#if UNITY_EDITOR
+        Debug.Log($"[ArenaBounds] x {rect.xMin:F1}..{rect.xMax:F1}, z {rect.yMin:F1}..{rect.yMax:F1} (spawns x {sxMin:F1}..{sxMax:F1}, z {szMin:F1}..{szMax:F1})");
+#endif
         r = rect;
         return true;
     }

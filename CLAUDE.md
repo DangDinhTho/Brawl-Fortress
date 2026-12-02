@@ -151,7 +151,11 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   the camera at the arena's edges instead of always centring the character: after the Body stage it shifts the camera so
   the view's ground footprint stays inside the arena + `endMargin` 3 m (bottom of the screen, own base), `topMargin` 8 m
   (top, enemy base: the view reaches ~11 m ahead and ~6 m behind, with 2 m a character at the enemy base sat under the
-  top HUD; Tho then widened all margins) and `sideMargin` 5 m. `Follow` stays the character (death / respawn / spectate code compares it).
+  top HUD; Tho then widened all margins) and `sideMargin` 5 m. A keep zone wins over the edges (2 Dec 2026, Tho: running
+  to the edge the camera stopped too deep inside): a clamp never puts the character farther from the screen centre than
+  `maxSideOffset` 0.45 of the half width, nor leaves less than `minBehind` 4.5 m / `minAhead` 8.5 m of ground behind /
+  ahead of it (default framing ~6.1 / ~11 m); it only limits a shift, never adds one. The editor logs the measured
+  rectangle once per match (`[ArenaBounds]`) to find maps measured too small. Not yet seen in a match. `Follow` stays the character (death / respawn / spectate code compares it).
 - `ArenaBounds`: the arena rectangle, measured once per match: end VitualWalls when present, else the farthest first hit
   of rays at 1 m from the spawns' centre (up to 32 m), never narrower than the spawns + a margin. Generated maps measure
   about x -18.5..17.8, z -22.2..22.1. (A percentile of the hits picked the inside obstacles: 11 m.)
@@ -285,7 +289,7 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   Pass Replace }` = it skips every pixel a character part already covers (bit 64, written by the FORWARD pass that runs
   just before), so no face creases; depth tested like the body, so a wall / bush hides the line with the body; it writes
   bit 64 so the FootRing does not paint over it. Materials with `_OutlineWidth` 0 (toy bodies, workshop items, weapons)
-  use the globals `_ToyOutlinePx` / `_ToyOutlineColor` = `ToyOutline.Width` 1.5 px / `ToyOutline.Colour` pure black (Tho:
+  use the globals `_ToyOutlinePx` / `_ToyOutlineColor` = `ToyOutline.HomeWidth` 2.6 / `MatchWidth` 1.2 (match = Arena scene loaded) = px at a 720 px short side, scaled with the resolution by the shader (Tho, 2 Dec 2026: not plain pixels, thicker in Home, thinner in a match; was 1.5 plain px) / `ToyOutline.Colour` pure black (Tho:
   "màu đen, không phải màu xám"), set by `ToyOutline.ApplyGlobals` (RuntimeInitializeOnLoadMethod, ToyOutline.OnEnable,
   and in the editor by `ToyOutlinePreview` [InitializeOnLoad]); the bosses Hale / Yeti keep their own 2 px black hull.
   ToyOutline no longer touches EPO (no Outlinable / Outliner anywhere now). Side effects: items on MvM robots / old
@@ -345,6 +349,38 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   (`UIPlayerScoreItem`: by the row's team; old white `leaderboard_class_*` as fallback; icon 48 px, was 40). The only
   place the game showed a class icon; the avatars (`class_<class><team>`, portraits) and the role icons on the
   PopupSelectClass cards (`Icon_RoleIcon_*`) are separate and unchanged.
+
+## Team logos (2 Dec 2026)
+- RED / BLU logos = `Assets/GUIComplete/hud_org/team_red.png` / `team_blue.png` (same GUIDs, files replaced: Tho's new winged-shield
+  emblems, 1024 square, default max size 512). Used only by PopupScoreBoard (`Logo` x2, both 129.7 px) and Home.unity (`TeamLogo` x2,
+  both 77.2 px; BLU was smaller for the old wide sign). His sheet had a baked checkerboard: `Tools/IconSheet/team_logo/cut_team_logo.py`
+  keeps everything inside the black outline + saturated flames, drops the soft halo and draws a new team-colour glow. Old files in
+  `Tools/IconSheet/team_logo/backup`.
+
+## Scoreboard look (2 Dec 2026)
+- `PopupScoreBoard` restyled by `Tools/UI/Restyle Score Board` (Assets/Editor/ScoreBoardRestyle.cs, re-runnable): every text is
+  TMP Lilita One (`LilitaOne-Regular Outline_Extended ASCII_72 SDF`) with ONE material asset `Assets/UI/ScoreBoard/LilitaOne
+  Score Outline.mat` (dark outline 0.22 + drop shadow, same values as `BrawlHudKit.HudMaterial`); GUI PRO Kit sprites: board
+  `Frame_ListFrame13_n_Blue`, each team list `Frame_BasicFrame_Square08` (navy; its Image had been switched off), headers
+  `ScoreBar_Red/Blue`, rows `ScoreBar_White` tinted by `UIPlayerScoreItem.RowColors` in `SetColor` (texts white).
+  `Assets/UI/ScoreBoard/ScoreBar_*.png` = copies of the kit's `Btn_MainButton_*` sliced on 4 sides (L27 B35 R28 T28), drawn
+  at Pixels Per Unit Multiplier 1.85 (rows, 56 px) / 1.6 (headers): the kit sprites are sliced left / right only, so a
+  56-64 px bar squashed their round corners flat (Tho: "các góc ui đang bị méo"); the kit files stay untouched (buttons
+  use them). Class emblem 50 px inside the row with a dark copy of itself 3 px lower as drop shadow (`classIconShadow`;
+  a navy socket / backing behind it looked smudged).
+  Rows and the dark list behind them have CONCENTRIC corners (Tho: an even padding all round, corners included):
+  list radius = row radius + `ListPad` 6, through Pixels Per Unit Multiplier (drawn radius = sprite radius /
+  multiplier; measured sprite radii ScoreBar 17, Square08 18 px): row ~9.2 px (x1.85), list ~15.2 px (x1.185). The
+  rows used to be as wide as the list with the group not sizing them, so the left / right padding was ignored (rows
+  touched the list's sides): Content's VerticalLayoutGroup now has Control Child Size Width + Force Expand Width.
+  Measured on a 4x render: 6.0 px gap left, top and at 45 deg. The board around the lists is unchanged (Tho: fine).
+  `UIPlayerScoreItem` / `PopupScoreBoard.txtTeamScores`
+  are `TMP_Text` now; `txtPlayerCounts` fills the "N players" line (was a fixed "1 player"). Lilita One has Latin only:
+  Russian / Thai titles and names show as boxes (same as the other TMP Lilita texts). Checked by editor renders with 6
+  rows per team (`ScoreBoardPreview.Render(path, scale, crop)`, Assets/Editor); not seen in a match / on a phone.
+- End-of-match board (`ArenaManager` opens it with `CreatePopup<PopupScoreBoard>(true)` = `cantDismiss`): the X
+  (`PopupScoreBoard.closeBtn`, object `Close`) is hidden in `OnCreate`, Home is the only way out; opened mid-match it
+  shows. Not seen in a match.
 
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3

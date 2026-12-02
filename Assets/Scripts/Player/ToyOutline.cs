@@ -16,17 +16,38 @@ using UnityEngine;
 public class ToyOutline : MonoBehaviour
 {
     public static Color Colour = Color.black;   // Tho: black, not grey
-    /// <summary>Line width in screen pixels (about the EPO line of 1 dilate pass at native resolution).</summary>
-    public static float Width = 1.5f;
+    /// <summary>Line widths in pixels of a screen whose short side is 720 px; the shader scales them with the resolution
+    /// (2 Dec 2026, Tho: not plain pixels, every screen looked different). Two widths (Tho, 2 Dec 2026: "outline ngoài
+    /// home dày thêm một tí, outline trong trận mỏng hơn một tí"): `MatchWidth` while the Arena scene is loaded (a match;
+    /// 1.8 px at 1080p), `HomeWidth` everywhere else (Home, MedalScene; 3.9 px at 1080p). Was one width: 1.5 plain px,
+    /// then 2.</summary>
+    public static float HomeWidth = 2.6f;
+    public static float MatchWidth = 1.2f;   // 1.6 -> 1.2 (Tho, 2 Dec 2026: "trong trận mỏng nữa")
+    /// <summary>The width in use now (HomeWidth or MatchWidth).</summary>
+    public static float Width => InMatch() ? MatchWidth : HomeWidth;
 
     static readonly int WidthId = Shader.PropertyToID("_ToyOutlinePx");
     static readonly int ColourId = Shader.PropertyToID("_ToyOutlineColor");
+    static bool hooked;
+
+    static bool InMatch()
+    {
+        var s = UnityEngine.SceneManagement.SceneManager.GetSceneByName("Arena");
+        return s.IsValid() && s.isLoaded;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     public static void ApplyGlobals()
     {
         Shader.SetGlobalFloat(WidthId, Width);
         Shader.SetGlobalColor(ColourId, Colour);
+        if (!hooked && Application.isPlaying)
+        {
+            // Home <-> Arena are single scene loads: set the width again for the new scene
+            hooked = true;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, m) => ApplyGlobals();
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += s => ApplyGlobals();
+        }
     }
 
     void OnEnable() { ApplyGlobals(); }

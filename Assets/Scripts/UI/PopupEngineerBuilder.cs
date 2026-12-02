@@ -50,6 +50,8 @@ public class PopupEngineerBuilder : PopupBase
         uiEngineerHUD = UIMainHud.instan.GetHUD<UIEngineerHUD>();
 
         wrench = (Wrench)mainPlayer.FPSPlayer.weaponSlots[WeaponType.Mele];
+        EnsureMetalCounter();
+        shownMetal = int.MinValue;
 
         if (args.Length > 0)
         {
@@ -137,6 +139,53 @@ public class PopupEngineerBuilder : PopupBase
     public int Metal => wrench != null ? wrench.exp : 0;
 
     public bool CanAfford(BuildableType type) => Metal >= MetalCost(type);
+
+    // Metal counter in the purple corner at the top left of the selection board, no backing; made at runtime
+    [Header("Metal counter")]
+    public Vector2 metalCounterPos = new Vector2(-315f, 165f);
+    public Vector2 metalCounterSize = new Vector2(130f, 50f);
+    UnityEngine.UI.Text txtMetal;
+    int shownMetal = int.MinValue;
+
+    public void EnsureMetalCounter()
+    {
+        if (txtMetal != null || selectionBuildablePanel == null) return;
+        var back = BrawlHudKit.Box("MetalCounter", selectionBuildablePanel.transform, 14, Color.clear);
+        var r = back.rectTransform;
+        r.anchoredPosition = metalCounterPos;
+        r.sizeDelta = metalCounterSize;
+        var hl = back.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        hl.childAlignment = TextAnchor.MiddleCenter; hl.spacing = 6f;
+        hl.padding = new RectOffset(0, 0, 0, 0);
+        hl.childControlWidth = hl.childControlHeight = true;
+        hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+        Sprite icon = null; Font font = null;
+        foreach (var it in allUIBuilderItems)
+        {
+            if (icon == null) icon = it.metalIcon;
+            if (font == null && it.txtStatus != null) font = it.txtStatus.font;
+        }
+        if (icon != null)
+        {
+            var ic = BrawlHudKit.Rect("Metal", r).gameObject.AddComponent<UnityEngine.UI.Image>();
+            ic.sprite = icon; ic.preserveAspect = true; ic.raycastTarget = false;
+            var le = ic.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+            le.preferredWidth = le.preferredHeight = 36f;
+        }
+        txtMetal = BrawlHudKit.Rect("Value", r).gameObject.AddComponent<UnityEngine.UI.Text>();
+        txtMetal.font = font; txtMetal.fontSize = 30; txtMetal.color = Color.white;
+        txtMetal.alignment = TextAnchor.MiddleLeft; txtMetal.raycastTarget = false;
+        txtMetal.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var ol = txtMetal.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        ol.effectColor = BrawlHudKit.OutlineColor; ol.effectDistance = new Vector2(2f, -2f);
+    }
+
+    void Update()
+    {
+        if (txtMetal == null) return;
+        int m = Metal;
+        if (m != shownMetal) { shownMetal = m; txtMetal.text = m.ToString(); }
+    }
 
     public void SelectBuildableType(BuildableType type)
     {

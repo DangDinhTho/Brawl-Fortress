@@ -145,7 +145,8 @@ Shader "BrawlFortress/ToyCharacter"
         // (Tho: no outline through walls / grass; Easy Performant Outline drew it through everything). It writes bit 64
         // itself, so the FootRing does not paint over the line either.
         // Width: the material's _OutlineWidth, or when that is 0 the global _ToyOutlinePx (ToyOutline.Width, set at run
-        // time; the toy bodies, workshop items and weapons have _OutlineWidth 0).
+        // time; the toy bodies, workshop items and weapons have _OutlineWidth 0), in pixels of a 720 px short side:
+        // scaled with the screen / render texture, so every resolution shows the same share.
         Pass
         {
             Name "OUTLINE"
@@ -169,7 +170,11 @@ Shader "BrawlFortress/ToyCharacter"
                 if (width <= 0.001) { o.pos = float4(2, 2, 2, 1); return o; }
                 float4 clipPosition = UnityObjectToClipPos(position);
                 float3 clipNormal = mul((float3x3)UNITY_MATRIX_VP, mul((float3x3)UNITY_MATRIX_M, normal));
-                float2 offset = normalize(clipNormal.xy + 1e-5) / _ScreenParams.xy * width * clipPosition.w * 2.0;
+                // width is in pixels AT 720 px of the screen's short side and grows with the resolution (Tho, 2 Dec 2026:
+                // "không làm outline theo pixel, như vậy mỗi màn hình 1 khác"): the line is the same share of the screen
+                // on every phone / render texture
+                float px = width * min(_ScreenParams.x, _ScreenParams.y) / 720.0;
+                float2 offset = normalize(clipNormal.xy + 1e-5) / _ScreenParams.xy * px * clipPosition.w * 2.0;
                 clipPosition.xy += offset;
                 clipPosition.z -= _OutlineDepthOffset;
                 o.pos = clipPosition;

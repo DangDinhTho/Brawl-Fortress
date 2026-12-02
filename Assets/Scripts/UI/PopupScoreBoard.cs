@@ -2,6 +2,7 @@ using Photon.Pun;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -12,8 +13,12 @@ public class PopupScoreBoard : PopupBase
     public UIPlayerScoreItem playerScoreItemPref;
     private Dictionary<int, UIPlayerScoreItem> scoreBoard = new Dictionary<int, UIPlayerScoreItem>();
     private bool cantDismiss;
-    public Text[] txtTeamScores;
+    public TMP_Text[] txtTeamScores;
+    [Tooltip("Players per team under the score (index = Team: red, blue)")]
+    public TMP_Text[] txtPlayerCounts;
     public GameObject goHomeBtn;
+    [Tooltip("The X button: hidden on the end-of-match board (cantDismiss), where Home is the only way out")]
+    public GameObject closeBtn;
 
     [Tooltip("Where the MREC (300x250) shows on the end-of-match board")]
     public AdCorner mrecPosition = AdCorner.Bottom;
@@ -24,6 +29,11 @@ public class PopupScoreBoard : PopupBase
     private void Awake()
     {
         playerScoreItemPref.gameObject.SetActive(false);
+        if (closeBtn == null)   // prefab not re-saved by Tools/UI/Restyle Score Board yet
+        {
+            var t = transform.Find("Close");
+            if (t != null) closeBtn = t.gameObject;
+        }
     }
 
     public override void OnCreate(params object[] args)
@@ -32,6 +42,8 @@ public class PopupScoreBoard : PopupBase
         {
             cantDismiss = (bool)args[0];
         }
+        // end of match: the board cannot be closed (only Home leaves), so no X
+        if (closeBtn != null) closeBtn.SetActive(!cantDismiss);
 
         txtTeamScores[0].text = ArenaManager.Instance.teamScores[Team.red].ToString();
         txtTeamScores[1].text = ArenaManager.Instance.teamScores[Team.blue].ToString();
@@ -69,6 +81,14 @@ public class PopupScoreBoard : PopupBase
             }
             item.SetData(playerScore.Value);
         }
+        if (txtPlayerCounts != null)
+            for (int t = 0; t < txtPlayerCounts.Length && t < teamScore.Length; t++)
+            {
+                if (txtPlayerCounts[t] == null) continue;
+                int n = 0;
+                foreach (Transform row in teamScore[t]) if (row.gameObject.activeSelf) n++;
+                txtPlayerCounts[t].text = n == 1 ? "1 player" : n + " players";
+            }
     }
 
     public override void Dismiss()
