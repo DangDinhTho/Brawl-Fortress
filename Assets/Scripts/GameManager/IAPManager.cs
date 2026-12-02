@@ -242,6 +242,7 @@ public class IAPManager : MonoBehaviour
                         if (popupWaitingFocus) popupWaitingFocus.Dismiss();
                         return;
                     }
+                    EventPack.OnPackBought(it.itemId); // once per event: gone from the popup / store at once
                     GameManager.instan.GetUserInventory();
                     RewardData rewardData = new RewardData();
                     if (it.itemProperties.packData != null)
@@ -302,6 +303,15 @@ public class IAPManager : MonoBehaviour
         if (m_StoreController == null || !m_ProductsFetched) return null;
         var price = m_StoreController.GetProductById(productId)?.metadata?.localizedPriceString;
         return string.IsNullOrEmpty(price) ? null : price;
+    }
+
+    /// <summary>Store price as a number (e.g. 25000 for "25.000 ₫"), or null when the product is not fetched yet.</summary>
+    public decimal? GetLocalizedPriceValue(string productId)
+    {
+        if (m_StoreController == null || !m_ProductsFetched) return null;
+        var meta = m_StoreController.GetProductById(productId)?.metadata;
+        if (meta == null || meta.localizedPrice <= 0) return null;
+        return meta.localizedPrice;
     }
 
     bool HasPurchased(string productId)

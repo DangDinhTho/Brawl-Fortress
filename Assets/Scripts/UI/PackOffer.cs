@@ -21,6 +21,8 @@ public static class PackOffer
         var packData = config.itemProperties?.packData;
         if (packData == null) return false;
         if (packData.expirationDate > 0 && packData.expirationDate <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return false;
+        // event pack (season pack): sold only while its event runs, once per event (EventPack)
+        if (EventPack.IsEventPack(config.itemId)) return EventPack.CanBuy(config.itemId);
         if (IsOnce(config))
         {
             var user = GameManager.instan != null ? GameManager.instan.userData : null;

@@ -57,6 +57,22 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   map now affordable -> the popup closes and goes on (`onGranted`). Prefab parts built by `Tools/UI/Setup Ticket Popups`
   (also the "xN" on the ticket icon of PopupTicketNotEnough and of PopupConfirm via `TicketPrice.Confirm`). Checked in
   Play mode (Home); a real purchase not tried).
+- **Event pack offer** (2 Dec 2026): `PopupEventPack` (Resources/Popups, made by `Tools/UI/Setup Event Pack Popup` from
+  PopupMapInfo's prefab, content built at runtime) sells ONE pack (default `brawl_valley_pack_season`) at most once per
+  event. Title Data `event_pack` = one object or a list: `{"id","name","start","end"}` + optional `pack`, `discount`
+  (tag %, default 50), `art`. Dates ISO with a zone (none = UTC; a date-only `end` = to the end of that day) or unix s.
+  `name` may be a Main.csv key (`event_xmas`, `event_newyear`, `event_summer`, `event_halloween`, `event_thanksgiving`).
+  Code default: Xmas, 2 Dec 2026 -> end of 26 Dec 2026 (+07). Art = `Resources/Events/<Xmas|NewYear|Summer|Halloween|
+  Thanksgiving>` picked by the id (case / `_` / spaces ignored, "christmas", "xmas_2027" work). `event_pack_every_matches`
+  (default 3): Home opens it when the game opens and every N returns from a match (`EventPack.ShouldShowOnHome`).
+  Bought = an inventory instance of the pack with PurchaseDate in [start, end) or the device record (PlayerPrefs
+  `event_pack_bought`, key id|start): same id next year = new dates = can buy again. The pack is shown in the store /
+  ticket banner only while its event runs and it is not bought (`PackOffer.IsAvailable`), with the event countdown.
+  Struck-out price = store price / (1 - discount), written like the store string (`UIPackItem.PriceTextScaled`).
+  Checked in Play mode (Home, fake store prices); a real purchase not tried. The panel has `SafeAreaIgnore` (Tho: centred
+  on the screen; `Fit` shrinks it to clear a notch on both sides; in the editor `Screen.safeArea` is wrong, 2048x1536,
+  and SafeAreaInset shifted it left). Buy button = `Assets/UI/EventPack/Btn_Buy_Green.png`, a 4-side sliced copy of the
+  kit's green button (the kit one squashed its corners at 92 px), Pixels Per Unit Multiplier 1.55.
 - **Do not add new mode / weapon / map ids to Title Data until a store build that parses Title Data leniently is out**
   (old builds choke on unknown enum names). This includes `Map_Brawl_FrostPeak` and the Yeti boss maps.
 - Changes Tho still has to make on PlayFab: `battle_map_times`: Payload maps 210 (Map_Brawl_Payload 240), MvM maps 360

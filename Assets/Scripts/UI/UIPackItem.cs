@@ -53,10 +53,13 @@ public class UIPackItem : MonoBehaviour
 
         GUIManager.instan.CleanListItem(itemContainer, index);
 
-        if (packData.expirationDate > 0)
+        // event pack: counts down to the end of its event (EventPack)
+        var ev = EventPack.EventOf(packConfig.itemId);
+        long expiration = ev != null ? ev.end.ToUnixTimeSeconds() : packData.expirationDate;
+        if (expiration > 0)
         {
             txtTimeRemaining.gameObject.SetActive(true);
-            countdown = StartCoroutine(CountTime(packData.expirationDate));
+            countdown = StartCoroutine(CountTime(expiration));
         }
         else
         {
@@ -76,6 +79,64 @@ public class UIPackItem : MonoBehaviour
         if (prices != null && prices.TryGetValue("RM", out var cents))
             return $"${cents / 100f:0.##}";
         return "";
+    }
+
+    /// <summary>The price times `factor` written like the store price ("25.000 ₫" x2 -> "50.000 ₫", "$4.99" -> "$9.98"):
+    /// the "before discount" price of the event popup. Falls back to the PlayFab "RM" price (cents, USD).</summary>
+    public static string PriceTextScaled(ItemConfig packConfig, float factor)
+    {
+        string id = packConfig.itemId.ToString();
+        string local = IAPManager.instan != null ? IAPManager.instan.GetLocalizedPrice(id) : null;
+        decimal? value = IAPManager.instan != null ? IAPManager.instan.GetLocalizedPriceValue(id) : null;
+        if (!string.IsNullOrEmpty(local) && value != null)
+        {
+            string scaled = ScalePriceString(local, value.Value * (decimal)factor);
+            if (scaled != null) return scaled;
+        }
+        var prices = packConfig.catalogItem.VirtualCurrencyPrices;
+        if (prices != null && prices.TryGetValue("RM", out var cents))
+            return $"${cents * factor / 100f:0.##}";
+        return "";
+    }
+
+    /// <summary>Puts `value` in place of the number inside a store price string, with the same decimal and group
+    /// separators and the same number of decimals. Null when the string holds no number.</summary>
+    public static string ScalePriceString(string price, decimal value)
+    {
+        int first = -1, last = -1;
+        for (int i = 0; i < price.Length; i++)
+            if (char.IsDigit(price[i])) { if (first < 0) first = i; last = i; }
+        if (first < 0) return null;
+        string number = price.Substring(first, last - first + 1);
+
+        // decimal separator = the last '.' / ',' followed by 1-2 digits only; any other separator groups thousands
+        char decimalSep = '\0', groupSep = '\0';
+        int decimals = 0;
+        int lastSep = Math.Max(number.LastIndexOf('.'), number.LastIndexOf(','));
+        if (lastSep >= 0 && number.Length - lastSep - 1 <= 2)
+        {
+            decimalSep = number[lastSep];
+            decimals = number.Length - lastSep - 1;
+        }
+        foreach (char c in number)
+            if (!char.IsDigit(c) && c != decimalSep) { groupSep = c; break; }
+
+        decimal rounded = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
+        string digits = rounded.ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture);
+        string intPart = decimals > 0 ? digits.Substring(0, digits.IndexOf('.')) : digits;
+        string fracPart = decimals > 0 ? digits.Substring(digits.IndexOf('.') + 1) : "";
+        if (groupSep != '\0')
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < intPart.Length; i++)
+            {
+                if (i > 0 && (intPart.Length - i) % 3 == 0) sb.Append(groupSep);
+                sb.Append(intPart[i]);
+            }
+            intPart = sb.ToString();
+        }
+        string formatted = decimals > 0 ? intPart + decimalSep + fracPart : intPart;
+        return price.Substring(0, first) + formatted + price.Substring(last + 1);
     }
 
     public void OnBuyClick() => Buy(packConfig);

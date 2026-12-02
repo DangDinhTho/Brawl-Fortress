@@ -87,6 +87,9 @@ public class HomeManager : MonoBehaviour
     IEnumerator CreatePopupLate()
     {
         yield return new WaitForSeconds(1f);
+        // Event pack offer: when the game opens and every `event_pack_every_matches` returns from a match. Opened
+        // first so the daily reward / mode unlock popups sit on top of it.
+        if (EventPack.ShouldShowOnHome()) GUIManager.instan.CreatePopup<PopupEventPack>();
         //if (!GameManager.instan.QCShowed && ConfigManager.QcDatas != null)
         //{
             //GUIManager.instan.CreatePopup<PopupQC>();

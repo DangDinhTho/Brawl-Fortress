@@ -739,6 +739,8 @@ public class LoginManager : MonoBehaviour
         ReadBool(data, "can_get_ticket_by_ads", ref ConfigManager.canGetTicketByAds);
         var offerPacks = ParseItemNames(data, "ticket_offer_packs"); // packs of the banner under "not enough tickets"
         if (offerPacks != null) ConfigManager.ticketOfferPacks = offerPacks;
+        if (data.TryGetValue("event_pack", out var eventPack)) EventPack.Parse(eventPack); // event IAP offer (PopupEventPack)
+        ReadInt(data, "event_pack_every_matches", ref EventPack.everyMatches);
         ReadBool(data, "show_banner", ref ConfigManager.showBanner);
         ReadBool(data, "multiplay", ref ConfigManager.multiplay);
         ReadBool(data, "show_inter_back_home", ref ConfigManager.showInterBackHome);
