@@ -77,3 +77,6 @@ Detection rules (`BushAreaGenerator.cs`, editor-only):
 - Me / teammates in a bush: the character is drawn normally (no ghost material any more). Instead `BushGrassFade` (created automatically) fades the grass tiles within `BushStealth.RevealRadius` (2.4 m) of every character of the local viewer's team that is in a bush (`FadedAlpha` 0.35, `FadeTime` 0.15 s, shader `FlatKit/Stylized Surface Ghost` via `_GhostAlpha` property block).
 - An enemy in a bush is hidden from a team unless it is inside the reveal zone (RevealRadius) of a character of that team that is itself in a bush. `SameBushRange` was removed. `RevealDistance` (0 = off) still reveals enemies close to the observer regardless of bushes.
 - The fade needs `BushArea.renderers` (grass renderers of each bush), filled by `Tools/Bush/Build Bush Areas`. All 33 bush maps were rebaked on 2026-11-13 (bush counts unchanged).
+
+## Grass fade only around me (2026-12-02)
+- `BushGrassFade` now fades the grass only around the LOCAL player in a bush. A teammate in a bush is drawn as it is (no tint, Tho); the grass around it stays. Enemies in a teammate's zone are still revealed. Shots from other clients reveal the shooter (`PlayerNetwork` -> `BushStealth.RevealAttack` / `RemoteFiring`). See CLAUDE.md "Bush stealth".

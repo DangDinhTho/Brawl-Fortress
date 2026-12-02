@@ -3,8 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// Brawl-Stars-like grass fade for the LOCAL viewer: the grass tiles (BushArea.renderers) within
-/// BushStealth.RevealRadius of a character of the viewer's team that is in a bush become see-through.
-/// Enemies inside that zone are revealed by BushStealth.IsHiddenFrom. Created automatically by BushStealth.
+/// BushStealth.RevealRadius of the local player, while it is in a bush, become see-through. Only around the local
+/// player (Dec 2026, Tho): a teammate in a bush no longer fades the grass around it and is drawn as it is (no tint). Enemies inside a teammate's zone are still revealed
+/// (BushStealth.IsHiddenFrom). Created automatically by BushStealth.
 /// </summary>
 public class BushGrassFade : MonoBehaviour
 {
@@ -23,6 +24,7 @@ public class BushGrassFade : MonoBehaviour
     private readonly List<Vector3> centres = new List<Vector3>(4);
     private readonly List<Renderer> done = new List<Renderer>();
     private MaterialPropertyBlock mpb;
+    private BushStealth viewerStealth;
 
     /// <summary>Puts a faded tile back to its own materials and stops fading it (a clump torn apart: BushArea.Shatter).</summary>
     public static void Forget(Renderer rd)
@@ -47,9 +49,8 @@ public class BushGrassFade : MonoBehaviour
         var viewer = arena != null ? arena.mainPlayer : null;
         if (viewer != null)
         {
-            var list = BushStealth.AllStealth;
-            for (int i = 0; i < list.Count; i++)
-                if (list[i] != null && list[i].Team == viewer.team && list[i].InBush) centres.Add(list[i].Position);
+            if (viewerStealth == null || viewerStealth.gameObject != viewer.gameObject) viewerStealth = viewer.GetComponent<BushStealth>();
+            if (viewerStealth != null && viewerStealth.InBush) centres.Add(viewerStealth.Position);
         }
 
         float r = BushStealth.RevealRadius, r2 = r * r;

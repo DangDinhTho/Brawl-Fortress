@@ -226,6 +226,9 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFire()
     {
+        // a shot from a bush gives the shooter away on this client too (the remote copy's weapon.fire stays false)
+        var stealth = player != null ? player.GetComponent<BushStealth>() : null;
+        if (stealth != null) stealth.RevealAttack();
         remotePlayer.weapon.RemoteFire();
         remotePlayer.playerAnimator.FireAnimator();
     }
@@ -239,6 +242,7 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFireDeployedStart()
     {
+        SetRemoteFiring(true);
         remotePlayer.weapon.RemoteFireDeployedStart();
         remotePlayer.OnDeployed();
     }
@@ -251,6 +255,7 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFireDeployedFinish()
     {
+        SetRemoteFiring(false);
         remotePlayer.weapon.RemoteFireLoopFinish();
         remotePlayer.playerAnimator.FireLoopFinishAnimator();
         remotePlayer.weapon.RemoteFireDeployedFinish();
@@ -266,8 +271,17 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFireLoopStart()
     {
+        SetRemoteFiring(true);
         remotePlayer.weapon.RemoteFireLoopStart();
         remotePlayer.playerAnimator.FireLoopStartAnimator();
+    }
+
+    /// <summary>Hold weapons (flamethrower, minigun, medigun, syringe gun) fired by another client: BushStealth keeps the
+    /// shooter revealed while it lasts (Flamethrower / Medicgun.RemoteFireLoopStart never set weapon.fire).</summary>
+    void SetRemoteFiring(bool on)
+    {
+        var stealth = player != null ? player.GetComponent<BushStealth>() : null;
+        if (stealth != null) stealth.RemoteFiring = on;
     }
 
 
@@ -280,6 +294,7 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFireLoopFinish()
     {
+        SetRemoteFiring(false);
         remotePlayer.weapon.RemoteFireLoopFinish();
         remotePlayer.playerAnimator.FireLoopFinishAnimator();
     }
@@ -292,6 +307,7 @@ public class PlayerNetwork : PhotonObject, IPunObservable
     [PunRPC]
     public void RPC_RemoteFireEmpty()
     {
+        SetRemoteFiring(false);
         remotePlayer.weapon.RemoteFireLoopFinish();
         remotePlayer.playerAnimator.FireLoopFinishAnimator();
     }

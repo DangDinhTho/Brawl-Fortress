@@ -181,6 +181,29 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   tore clumps, leaves burst, stubble stayed. Fire and multiplayer sync not tried. At 240 HP real rockets from the pool
   (97, 81, 85 damage) left the bush whole after 2 and tore 8 clumps with the 3rd; 250 (now) not re-run in a match.
 
+## Bush stealth (who sees whom in a bush; 2 Dec 2026)
+- `BushStealth` (Assets/Scripts/Bush, on every player / bot / robot / zombie) decides per viewer (the local
+  `ArenaManager.mainPlayer`), no network message. "In a bush" = 80% of a 0.5 m disc inside one `BushArea`
+  (`EnterCoverage` / `ExitCoverage` / `BodyRadius`, Tho's rule of 13 Nov). An enemy in a bush is hidden from me
+  (`forceRenderingOff` on every renderer under the character: body, weapon, cosmetics with their outline pass,
+  FakeShadow, FootRing; header CanvasGroup alpha 0) unless: it attacked in the last `AttackRevealTime` 1 s, it is
+  within `RevealRadius` 2.4 m of a character of my team that is itself in a bush (me or a teammate), or it stands in a
+  `LightPool` (Xmas night). Bots / sentries / AutoAim use the same `IsHiddenFrom`.
+- Checked in a solo match on SunTemple (bots frozen in bushes, camera renders): a still enemy in a bush is fully
+  invisible (no outline, bar, ring). Measured while bots played: an enemy whose centre is in a bush is visible only for
+  the rules above, mostly attack (bots hold the trigger while they shoot) and the edge of a bush (< 80% inside). No
+  rendering leak was found offline: if Tho still sees an enemy in a bush, find out which of those rules shows it.
+- Online fix: a remote copy's `weapon.fire` is not set by single shots (`RPC_RemoteFire`) nor by the Flamethrower /
+  Medicgun loop, so a remote player / bot firing from a bush stayed hidden on the other clients. `PlayerNetwork` now calls
+  `BushStealth.RevealAttack()` on `RPC_RemoteFire` and sets `BushStealth.RemoteFiring` between the loop / deployed start
+  and finish / empty RPCs. Checked by calling the RPCs in a solo match (revealed, hidden again 1 s after); not in a real
+  multiplayer match.
+- Grass fade only around ME (Tho, 2 Dec 2026): `BushGrassFade` fades the grass within `RevealRadius` of the local
+  player in a bush, no longer around teammates. A teammate in a bush is drawn as it is, NO tint (Tho rejected a
+  see-through blue ally fill over the grass: "không cần đổi màu gì, cứ để nguyên tự nhiên"), and no outline through
+  the grass either (see the toy outline below: the line is now depth tested); only its bar shows over the grass. Checked in the solo match: me in a bush = grass around me faded; the
+  teammate's bush unchanged; enemy hidden. Not seen on a phone.
+
 ## Attack controls (Brawl Stars style, Nov 2026)
 - The right-hand stick in a match (`Arena.unity`, Canvas/PlayerControllerGroup/Attack Joystick) is an `AttackJoystick`
   (Assets/Scripts/Player, subclass of the Joystick Pack's `Joystick`, whose `OnDrag` / `input` / `handle` / `canvas`
@@ -247,31 +270,33 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   shadow blocks (a stylised stone-golem picture). Preset now `ToyShaderSetup.Toon`: `_ShadeStrength` 1, narrow soft
   terminator (`_RampSoftness` 0.16, `_RampCenter` 0.38, `_Wrap` 0.25), cool shadow `_ColorDim` (0.58, 0.56, 0.76),
   `_Brightness` 1.12, `_RimStrength` 0.1, no sheen. Old flat / glossy values are in the history comment of ToyShaderSetup.
-- **Toy outline = silhouette only** (Tho: the hull outline drew every crease of the face; "dùng thử easy performant
-  outline"): `_OutlineWidth` 0 on the toy body materials (the shader's hull pass is skipped; bosses Hale / Yeti keep 2 px:
-  they have no ToyProportions) and `ToyOutline` (Assets/Scripts/Player, added by ToyProportions.OnEnable in Play mode)
-  puts an EPO `Outlinable` on the character: body + held weapons + cosmetics as ONE target set (re-scanned every 0.5 s:
-  weapon switch), RenderStyle **Single** (FrontBack drew nothing: no depth texture; side effect: the line shows through
-  walls), colour pure black (Tho: "màu đen, không phải màu xám"; hull outlines of the bosses black too); every camera whose culling mask sees the character gets an `Outliner` (Native buffer:
-  EPO's default 800 px buffer drew a thick blocky halo on a 2778 px screen; 1 dilate pass on screen, 2 on a render
-  texture; 2 / 3 were "dày quá"). Outliner stage **AfterTransparents**: EPO ends with `Hidden/ClearStencil` over the whole camera buffer; run
-  before the transparent queue it wiped stencil bit 64 and the FootRing sliced across the legs again (checked fixed in a
-  solo match). Off while the body is not drawn (forceRenderingOff: bush stealth, Spy cloak), else EPO would reveal it.
-  **A render texture needs a stencil**: Home's `CharacterPreview.renderTexture` and `SelectClassBgr.renderTexture` were
-  D16 (`m_DepthStencilFormat` 90): EPO then filled the whole character with the outline colour (Home showed a dark
-  silhouette); now D24S8 (92). Checked in Play mode: Home (Heavy) and a solo match (BrawlScene): silhouette lines only.
-  Not checked: phone performance, the select-class popup, bushes / Spy cloak hiding the line, line through walls.
-  Editor previews outside Play mode cannot show EPO (no OnBecameVisible): `ToyOutlinePreview.ForceVisible` (editor). Key light FIXED to the
+- **Toy outline = silhouette only, hidden by walls / grass** (2 Dec 2026). History: the shader's hull outline drew every
+  crease of the face, then Easy Performant Outline (EPO, one target set per character) drew the silhouette but only
+  with RenderStyle Single (FrontBack drew nothing, re-tested 2 Dec: no line at all), which ignores depth: the line showed
+  through walls and through the grass around a teammate in a bush. Tho: no line through walls / grass, natural. Now the
+  **hull pass of BrawlFortress/ToyCharacter, silhouette only**: `Stencil { Ref 64 ReadMask 64 WriteMask 64 Comp NotEqual
+  Pass Replace }` = it skips every pixel a character part already covers (bit 64, written by the FORWARD pass that runs
+  just before), so no face creases; depth tested like the body, so a wall / bush hides the line with the body; it writes
+  bit 64 so the FootRing does not paint over it. Materials with `_OutlineWidth` 0 (toy bodies, workshop items, weapons)
+  use the globals `_ToyOutlinePx` / `_ToyOutlineColor` = `ToyOutline.Width` 1.5 px / `ToyOutline.Colour` pure black (Tho:
+  "màu đen, không phải màu xám"), set by `ToyOutline.ApplyGlobals` (RuntimeInitializeOnLoadMethod, ToyOutline.OnEnable,
+  and in the editor by `ToyOutlinePreview` [InitializeOnLoad]); the bosses Hale / Yeti keep their own 2 px black hull.
+  ToyOutline no longer touches EPO (no Outlinable / Outliner anywhere now). Side effects: items on MvM robots / old
+  fallback prefabs get the line again; where two characters overlap, the front one has no line over the other one's
+  pixels. Off with the body (forceRenderingOff: bush stealth, Spy cloak). Render textures need a stencil (Home's
+  `CharacterPreview` / `SelectClassBgr` are D24S8). Compiles for Metal / GLES3 / Vulkan. Checked in Play mode: Home
+  (Demoman, silhouette only, clean face) and a solo match on SunTemple (player outlined; a teammate half behind a
+  sandstone block outlined only on its visible half; a teammate in a bush: no line through the grass). Not checked:
+  phone, select-class popup, Spy cloak. Key light FIXED to the
   camera (`_LightDirView`, view space; `_UseSceneLight` 1 = map sun), so Home / popup / every map look the same. Keeps
   stencil bit 64 (FootRing), `_Color` / `_ColorDim` (CharacterFx hit flash), `_MainTex` (SpyCloakFx). Menus
   `Tools/Characters/Toy Shader/Apply Soft Toy Shader` / `Revert To FlatKit` (`ToyShaderSetup`; FlatKit values stay in
   the .mat files); `ToyCharacterBuilder.BuildRig` applies it to the materials it makes. **Workshop items** (1 Dec 2026,
   Tho: same style for the workshop items): the 999 FlatKit materials of `Resources/WorkShop/Items` + `Resources/Weapons`
   (cosmetics, taunt props, weapons, their MeshDynamicColor team lists) use it too, same Toon values, `_OutlineWidth` 0:
-  ToyOutline already puts worn / held items into the character's EPO silhouette. Menus `.../Apply Toy Shader To Workshop
+  the global silhouette line of ToyOutline covers them. Menus `.../Apply Toy Shader To Workshop
   Items` / `Revert Workshop Items To FlatKit` (`ToyShaderSetup.ApplyItems`); done the first time by editing the .mat
-  files on disk (`Tools/CharArt/toy_clean/items_toy_shader.py apply`, Unity MCP was down). Side effect: items on a
-  character without ToyOutline (MvM robots, old TPS fallback) have no outline any more. Checked: editor renders of 3
+  files on disk (`Tools/CharArt/toy_clean/items_toy_shader.py apply`, Unity MCP was down). Checked: editor renders of 3
   items on each of the 9 toys (`Tools/CharArt/preview/items1201/items_cmp.png`) and Play mode Home (Engineer + 3
   cosmetics + shotgun: EPO targets = body, gun, items, one black silhouette). Weapons in a match, phone not checked. Not changed: the Pyro tank / Medic pack (old shared FlatKit materials). Compiles for Metal / GLES3 / Vulkan; seen in editor
   previews only. Gotcha met: 4 red toy textures (Pyro8, Engineer9, Sniper6, Spy15) were BLACK in the Library import

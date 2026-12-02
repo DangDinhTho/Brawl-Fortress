@@ -22,8 +22,8 @@ public static class ToyShaderSetup
         var tex = m.mainTexture;
         if (m.shader != sh) { m.shader = sh; m.mainTexture = tex; }
         m.SetColor("_OutlineColor", Color.black);
-        // no hull outline: it drew every crease of the face; the silhouette comes from ToyOutline (Easy Performant Outline)
-        // bosses (Hale / Yeti toys) have no ToyProportions, so no ToyOutline: they keep the hull
+        // width 0 = the global silhouette line of ToyOutline (_ToyOutlinePx, the hull pass skips the body's own pixels,
+        // so no creases); the bosses (Hale / Yeti toys) keep their own 2 px
         bool boss = m.name.Contains("Hale") || m.name.Contains("Yeti");
         m.SetFloat("_OutlineWidth", boss ? 2f : 0f);
         Toon(m, ToonSoftness);
@@ -118,9 +118,8 @@ public static class ToyShaderSetup
 
     // ---- Workshop items (Dec 2026, Tho: "áp dụng style material/shader/outline này cho các item trong workshop") ----
     // Cosmetics, taunt props and weapons (Resources/WorkShop/Items + the stock weapons in Resources/Weapons, which share
-    // most of their materials) get the same toon look as the toy bodies, hull outline off: on a toy character the
-    // silhouette line comes from ToyOutline, which already takes the worn / held items into the same target set.
-    // Side effect: an item on a character without ToyOutline (MvM robots, the old TPS fallback prefabs) has no outline.
+    // most of their materials) get the same toon look as the toy bodies, _OutlineWidth 0 = the global silhouette line
+    // (ToyOutline: the shader's hull pass skips pixels any character part already covers).
     const string ItemsDir = "Assets/Resources/WorkShop/Items", WeaponsDir = "Assets/Resources/Weapons";
 
     /// <summary>The FlatKit (or already converted) materials of the workshop item and weapon prefabs: on their renderers

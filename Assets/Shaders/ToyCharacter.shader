@@ -136,28 +136,43 @@ Shader "BrawlFortress/ToyCharacter"
             ENDCG
         }
 
-        // outline: the FlatKit inverted hull, screen-space width
+        // outline: the FlatKit inverted hull, screen-space width, SILHOUETTE ONLY (Dec 2026): it skips every pixel a
+        // character part already covers (stencil bit 64, written by the FORWARD pass, which runs before this pass), so
+        // the creases of the face get no line. Depth tested like the body: a wall or a bush in front hides the line too
+        // (Tho: no outline through walls / grass; Easy Performant Outline drew it through everything). It writes bit 64
+        // itself, so the FootRing does not paint over the line either.
+        // Width: the material's _OutlineWidth, or when that is 0 the global _ToyOutlinePx (ToyOutline.Width, set at run
+        // time; the toy bodies, workshop items and weapons have _OutlineWidth 0).
         Pass
         {
             Name "OUTLINE"
             Cull Front
+            Stencil { Ref 64 ReadMask 64 WriteMask 64 Comp NotEqual Pass Replace }
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
             fixed4 _OutlineColor; float _OutlineWidth, _OutlineDepthOffset;
-            float4 vert(float4 position : POSITION, float3 normal : NORMAL) : SV_POSITION
+            float _ToyOutlinePx;            // global, ToyOutline.Width
+            float4 _ToyOutlineColor;        // global, ToyOutline.Colour (black)
+            struct v2f { float4 pos : SV_POSITION; fixed4 color : COLOR; };
+            v2f vert(float4 position : POSITION, float3 normal : NORMAL)
             {
-                // width 0 = no hull (the silhouette comes from ToyOutline / Easy Performant Outline): out of the view
-                if (_OutlineWidth <= 0.001) return float4(2, 2, 2, 1);
+                v2f o;
+                bool own = _OutlineWidth > 0.001;
+                float width = own ? _OutlineWidth : _ToyOutlinePx;
+                o.color = own ? _OutlineColor : _ToyOutlineColor;
+                // width 0 = no hull: out of the view
+                if (width <= 0.001) { o.pos = float4(2, 2, 2, 1); return o; }
                 float4 clipPosition = UnityObjectToClipPos(position);
                 float3 clipNormal = mul((float3x3)UNITY_MATRIX_VP, mul((float3x3)UNITY_MATRIX_M, normal));
-                float2 offset = normalize(clipNormal.xy + 1e-5) / _ScreenParams.xy * _OutlineWidth * clipPosition.w * 2.0;
+                float2 offset = normalize(clipNormal.xy + 1e-5) / _ScreenParams.xy * width * clipPosition.w * 2.0;
                 clipPosition.xy += offset;
                 clipPosition.z -= _OutlineDepthOffset;
-                return clipPosition;
+                o.pos = clipPosition;
+                return o;
             }
-            fixed4 frag() : SV_Target { return _OutlineColor; }
+            fixed4 frag(v2f i) : SV_Target { return i.color; }
             ENDCG
         }
 

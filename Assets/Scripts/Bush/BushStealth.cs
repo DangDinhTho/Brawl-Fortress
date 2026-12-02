@@ -4,9 +4,11 @@ using UnityEngine;
 /// <summary>
 /// Brawl-Stars-like bush hiding, added at runtime to every TF2Player.
 /// Local viewer rules (computed on every client, no network traffic):
-///  - me / teammates in a bush  -> drawn normally; the grass within RevealRadius around them fades (BushGrassFade)
-///  - enemy in a bush           -> not drawn (model, weapon, header UI), unless it is inside the reveal zone
-///                                 (RevealRadius) of one of my team's characters that is itself in a bush
+///  - me in a bush              -> drawn normally; the grass within RevealRadius around me fades (BushGrassFade)
+///  - teammate in a bush        -> drawn normally, no tint; the grass around it does NOT change (Dec 2026, Tho)
+///  - enemy in a bush           -> not drawn (model, weapon, cosmetics + their outline pass, header UI, foot ring, shadow), unless it
+///                                 is inside the reveal zone (RevealRadius) of one of my team's characters that is itself
+///                                 in a bush, attacked in the last AttackRevealTime, or stands in a LightPool (Xmas night)
 /// 'In a bush' = about 80% of the body inside (EnterCoverage / ExitCoverage).
 /// Bots / sentries use IsHiddenFrom() in FieldOfView, so they do not target hidden players either.
 /// </summary>
@@ -51,6 +53,9 @@ public class BushStealth : MonoBehaviour
     private float revealUntil;
     /// <summary>True while this character is attacking (and AttackRevealTime after): visible to everyone even in a bush.</summary>
     public bool RevealedByAttack => Time.time < revealUntil;
+    /// <summary>Set by PlayerNetwork while another client fires a hold weapon (its remote copy's weapon.fire is not
+    /// reliable: Flamethrower / Medicgun never set it); single shots from another client call RevealAttack.</summary>
+    public bool RemoteFiring { get; set; }
     private float nextCheck;
     private readonly List<Renderer> renderers = new List<Renderer>();
     private CanvasGroup headerGroup;
@@ -76,15 +81,20 @@ public class BushStealth : MonoBehaviour
         BushGrassFade.Ensure();
     }
 
+    /// <summary>This character just attacked (a shot received from another client): visible for AttackRevealTime.</summary>
+    public void RevealAttack()
+    {
+        if (IsDead) return;
+        revealUntil = Time.time + AttackRevealTime;
+        if (hidden) nextCheck = 0f;
+    }
+
     private void Update()
     {
         // every frame (cheap): firing reveals at once, e.g. a flamethrower flame must never come out of an invisible Pyro
         var w = player != null && player.remotePlayer != null ? player.remotePlayer.weapon : null;
-        if (w != null && w.fire && !IsDead)
-        {
-            revealUntil = Time.time + AttackRevealTime;
-            if (hidden) nextCheck = 0f;
-        }
+        if (IsDead) RemoteFiring = false;
+        else if ((w != null && w.fire) || RemoteFiring) RevealAttack();
         if (Time.unscaledTime < nextCheck) return;
         nextCheck = Time.unscaledTime + CheckInterval;
 
@@ -202,6 +212,7 @@ public class BushStealth : MonoBehaviour
         if (hidden) SetRenderingOff(false);
         SetHeaderVisible(true);
         hidden = false;
+        RemoteFiring = false;
         CurrentBush = null;
     }
 }

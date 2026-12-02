@@ -293,7 +293,7 @@ public class ToyProportions : MonoBehaviour
     private void OnEnable()
     {
         detailShown = -1; ApplyDetail();
-        // silhouette outline (Easy Performant Outline) instead of the shader's inverted hull (ToyOutline)
+        // silhouette outline: the shader's silhouette-only hull, globals set by ToyOutline
         if (Application.isPlaying && GetComponent<ToyOutline>() == null) gameObject.AddComponent<ToyOutline>();
     }
 
