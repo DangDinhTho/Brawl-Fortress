@@ -496,6 +496,34 @@ def build_plankbridge(seed=4211):
                 k.add(lambda bm, x=x, z=z, y0=y0, y1=y1: rbox(bm, (0.06, y1 - y0, 0.1), (x - sx * 0.08, (y0 + y1) / 2, z - 0.05), 0.012, 0, 1), col)
     return k.obj('PlankBridge')
 
+def build_creekdeck(seed=4221):
+    """King of the Hill: a timber landing stage standing in the middle of the creek (6.2 m along X, 5.8 m along Y, the
+    water flows under it): planks along X on three log bearers, the deck top at 0.2 m, a lower step plank round the
+    edge, short mooring posts at the corners with rope coiled round them, a coil of rope and a bucket on the boards.
+    Open on every side (no rails): the hill point sits on it"""
+    rnd = random.Random(seed)
+    k = Kit(['wood', 'wood_dark', 'wood_light', 'khaki', 'sandstone_dark', 'metal', 'stone_dark'])
+    W, D = 6.2, 5.8
+    for y in (-D / 2 + 0.4, 0.0, D / 2 - 0.4):
+        log(k, (-W / 2 + 0.1, y, 0.07), (W / 2 - 0.1, y, 0.07), 0.1, 8)
+    y = -D / 2 + 0.35
+    while y <= D / 2 - 0.34:
+        col = rnd.choice(['wood', 'wood', 'wood_light'])
+        k.add(lambda bm, y=y, col=col: rbox(bm, (W - 0.5 + rnd.uniform(-0.06, 0.06), 0.22, 0.06), (rnd.uniform(-0.04, 0.04), y, 0.14), 0.012, rnd.uniform(-0.01, 0.01), 1), lambda f, col=col: col if f.normal.z > -0.4 else 'wood_dark')
+        y += 0.25
+    for (sx, sy) in ((-1, 0), (1, 0), (0, -1), (0, 1)):   # the lower step round the edge (top 0.12 m)
+        if sx: k.add(lambda bm, sx=sx: rbox(bm, (0.3, D - 0.2, 0.05), (sx * (W / 2 - 0.15), 0, 0.07), 0.01, 0, 1), lambda f: 'wood' if f.normal.z > -0.4 else 'wood_dark')
+        else: k.add(lambda bm, sy=sy: rbox(bm, (W - 0.2, 0.3, 0.05), (0, sy * (D / 2 - 0.15), 0.07), 0.01, 0, 1), lambda f: 'wood' if f.normal.z > -0.4 else 'wood_dark')
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p = (sx * (W / 2 - 0.45), sy * (D / 2 - 0.45))
+            k.add(lambda bm, p=p: lathe(bm, [(0.13, 0.0), (0.13, 0.62), (0.1, 0.68), (0.0, 0.7)], 10, None, 0, Matrix.Translation((p[0], p[1], 0))), endc(Vector((0, 0, 1)), woodc, 'wood_light'))
+            for i in range(3):   # rope coiled round the post
+                k.add(lambda bm, p=p, i=i: lathe(bm, [(0.15, 0.38 + i * 0.05), (0.17, 0.4 + i * 0.05), (0.15, 0.42 + i * 0.05), (0.13, 0.4 + i * 0.05)], 10, None, 0, Matrix.Translation((p[0], p[1], 0))), 'khaki')
+    k.add(lambda bm: lathe(bm, [(0.34, 0.2), (0.36, 0.23), (0.3, 0.26), (0.2, 0.26), (0.18, 0.23), (0.2, 0.2)], 14, None, 0, Matrix.Translation((1.6, -1.5, 0))), 'khaki')   # rope coil
+    k.add(lambda bm: lathe(bm, [(0.0, 0.2), (0.15, 0.2), (0.18, 0.48), (0.16, 0.48), (0.13, 0.23), (0.0, 0.23)], 12, None, 0, Matrix.Translation((-1.9, 1.7, 0))), 'metal')   # bucket
+    return k.obj('CreekDeck')
+
 # ------------------------------------------------------------------ border
 def build_stockadeborder(kind, seed, name):
     """a border piece of the red fort (7.6 m along X, front = -Y): a palisade of tall pointed logs (red points) on an

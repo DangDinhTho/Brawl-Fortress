@@ -380,6 +380,7 @@ BUILDERS = {
     'BankRocks': props22.build_bankrocks,
     'CreekStones': props22.build_creekstones,
     'PlankBridge': props22.build_plankbridge,
+    'CreekDeck': props22.build_creekdeck,
     'StockadeBorderA': lambda: props22.build_stockadeborder('A', 4401, 'StockadeBorderA'),
     'StockadeBorderB': lambda: props22.build_stockadeborder('B', 4402, 'StockadeBorderB'),
     'StockadeBorderC': lambda: props22.build_stockadeborder('C', 4403, 'StockadeBorderC'),

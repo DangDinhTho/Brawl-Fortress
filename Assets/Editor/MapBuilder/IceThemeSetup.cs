@@ -394,6 +394,7 @@ public static class IceThemeSetup
                     { var rail = go.AddComponent<BoxCollider>(); rail.center = new Vector3(sx, 0.6f, 0f); rail.size = new Vector3(0.16f, 1.0f, 4.35f); }
                     return;
                 }
+            case "CreekDeck": { var deck = go.AddComponent<BoxCollider>(); deck.center = new Vector3(0f, 0.1f, 0f); deck.size = new Vector3(6.0f, 0.2f, 5.6f); return; }   // walked on; the corner posts are walk-through
             case "TimberLamp": Capsule(go, 0.16f, 3.4f); return;
             case "SteelLamp": Capsule(go, 0.2f, 3.4f); return;
             case "Searchlight": Capsule(go, 0.56f, 2.0f); return;

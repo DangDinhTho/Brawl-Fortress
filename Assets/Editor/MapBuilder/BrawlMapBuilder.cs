@@ -403,7 +403,7 @@ public static partial class BrawlMapBuilder
         if (d.theme == Theme.Candy) { GreekSun(); CandySky(); }   // the softer Greek light, pastel sky
         if (d.theme == Theme.Savanna) { EgyptSun(); SavannaSky(); }   // the bright neutral desert daylight, a clear sky
         if (d.theme == Theme.Japan) { GreekSun(); JapanSky(); }       // the soft Greek daylight, a spring sky
-        if (d.theme == Theme.Forts) { GreekSun(); FortsSky(); }       // the soft Greek daylight, a summer sky
+        if (d.theme == Theme.Forts) { GreekSun(); FortsSky(); FortsAfterMode(d); }   // the soft Greek daylight, a summer sky; KOTH point on the landing stage
         if (d.theme == Theme.Ocean) { OceanWater(); OceanSky(); }   // bright neutral daylight materials
         PlaceMechanics(d);   // gifts, cannons, meteors, slick ice, jelly walls, dart traps (BrawlMapBuilderMechanics.cs)
         if (d.theme >= Theme.Ice) log += ClearEndCamera();   // nothing tall behind the spawns / bomb hole in the camera's way

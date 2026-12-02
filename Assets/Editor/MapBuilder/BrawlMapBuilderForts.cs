@@ -44,7 +44,146 @@ public static partial class BrawlMapBuilder
             },
             center = ".....................",
         },
+        new Def {   // a new layout: flags behind the spawns, lanes to the two bridges
+            mapEnum = "Map_Brawl_FortRaid", displayName = "Fort Raid", icon = "map_fortraid", mode = GameMode.CaptureTheFlag, theme = Theme.Forts, seed = 2602,
+            names = new[] { "Fort Raid", "Налёт на форт", "บุกป้อม", "Asalto al Fuerte", "Đột Kích Pháo Đài" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                "...##...........##...",
+                "...#....x...x....#...",
+                ".bb.....bbbbb.....bb.",
+                ".bb...............bb.",
+                "......##.....##......",
+                "..t.......x.......t..",
+                ".....bb.......bb.....",
+                ".##..bb..f.f..bb..##.",
+                "........bbbbb........",
+                "...x.............x...",
+                ".....................",
+            },
+            center = ".....................",
+        },
+        new Def {   // a new layout: the hill is a landing stage in the middle of the creek (CreekDeck)
+            mapEnum = "Map_Brawl_CreekCrown", displayName = "Creek Crown", icon = "map_creekcrown", mode = GameMode.KingOfTheHill, theme = Theme.Forts, seed = 2603,
+            names = new[] { "Creek Crown", "Корона ручья", "มงกุฎลำธาร", "Corona del Arroyo", "Vương Miện Bên Suối" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                ".....................",
+                "..##....t...t....##..",
+                "..#...............#..",
+                ".....bbb.....bbb.....",
+                ".x...bbb.....bbb...x.",
+                "........#...#........",
+                "..##....#...#....##..",
+                "..........x..........",
+                ".bbb.............bbb.",
+                ".bbb.f.........f.bbb.",
+                ".....................",
+            },
+            center = ".....................",
+        },
+        new Def {   // a new layout: the track fords the creek at x = 0
+            mapEnum = "Map_Brawl_TimberExpress", displayName = "Timber Express", icon = "map_timberexpress", mode = GameMode.Payload, theme = Theme.Forts, seed = 2604,
+            pathHalf = new[] { new Vector2(4, 16.5f), new Vector2(4, 7), new Vector2(0, 3) },
+            names = new[] { "Timber Express", "Лесной экспресс", "รถด่วนขนไม้", "Expreso Maderero", "Tàu Chở Gỗ Tốc Hành" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                ".....................",
+                "..##.............##..",
+                "..#...........x...#..",
+                ".bbb.............bbb.",
+                ".bbb...........#.....",
+                "....x.....##...#.....",
+                ".....................",
+                "..t.bb........bb..t..",
+                "....bb.......x.bb....",
+                ".bb..............bb..",
+                ".....................",
+            },
+            center = ".....................",
+        },
+        new Def {   // a new layout: the robots ford the creek at x = 0
+            mapEnum = "Map_Brawl_OutpostWorks", displayName = "Outpost Works", icon = "map_outpostworks", mode = GameMode.MannVsMachine, theme = Theme.Forts, seed = 2605,
+            pathHalf = new[] { new Vector2(-5, 16.5f), new Vector2(-5, 9), new Vector2(0, 4) },
+            names = new[] { "Outpost Works", "Мастерские заставы", "โรงงานฐานหน้า", "Taller del Puesto", "Xưởng Tiền Đồn" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                ".....................",
+                "..##..x..........##..",
+                "..#...............#..",
+                ".........bbb.........",
+                ".bb......bbb......##.",
+                ".bb..##...........#..",
+                "....x................",
+                "..t....##........t...",
+                ".bbb.............bbb.",
+                ".bbb.............bbb.",
+                ".....................",
+            },
+            center = ".....................",
+        },
+        new Def {   // a new layout (Hale)
+            mapEnum = "Map_Brawl_StockadeArena", displayName = "Stockade Arena", icon = "map_stockadearena", mode = GameMode.JungleBoss, theme = Theme.Forts, seed = 2606,
+            names = new[] { "Stockade Arena", "Арена частокола", "ลานประลองป้อมไม้", "Arena de la Empalizada", "Đấu Trường Pháo Đài Gỗ" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                ".....................",
+                "..bb.............bb..",
+                "..bb...##...##...bb..",
+                ".....................",
+                "..t......bbb......t..",
+                "....##.........##....",
+                ".......x.....x.......",
+                ".bbb.............bbb.",
+                ".bbb....f...f....bbb.",
+                "....x...........x....",
+                ".....................",
+            },
+            center = ".....................",
+        },
+        new Def {   // a new layout
+            mapEnum = "Map_Brawl_GhostFort", displayName = "Ghost Fort", icon = "map_ghostfort", mode = GameMode.Zombie, theme = Theme.Forts, seed = 2607,
+            names = new[] { "Ghost Fort", "Форт-призрак", "ป้อมผีสิง", "Fuerte Fantasma", "Pháo Đài Ma" },
+            half = new[] {
+                ".....................",
+                ".....................",
+                ".....................",
+                ".##..x.........x..##.",
+                ".#.................#.",
+                "..bb......t......bb..",
+                "..bb.............bb..",
+                ".......##...##.......",
+                "....x...#...#...x....",
+                ".bb...............bb.",
+                ".bb.##.........##.bb.",
+                "........x...x........",
+                ".....................",
+            },
+            center = ".....................",
+        },
     };
+
+    /// <summary>Half size (x, z) of the King of the Hill landing stage (CreekDeck, deck top DeckTop).</summary>
+    static readonly Vector2 DeckHalf = new Vector2(3.0f, 2.8f);
+    const float DeckTop = 0.2f;
+
+    /// <summary>After SetupMode: on King of the Hill the point stands on the landing stage, so it goes up by the deck's
+    /// height (its trigger and its ring / beam with it).</summary>
+    static void FortsAfterMode(Def d)
+    {
+        if (d.mode != GameMode.KingOfTheHill) return;
+        foreach (var n in new[] { "Point", "PointBase" })
+        {
+            var go = scene.GetRootGameObjects().FirstOrDefault(g => g.name == n);
+            if (go) go.transform.position += Vector3.up * DeckTop;
+        }
+        log += " kothOnDeck";
+    }
 
     /// <summary>x of the two footbridges (one per lane); the stepping stones cross at x = 0.</summary>
     static readonly float[] BridgeX = { -6f, 6f };
@@ -185,9 +324,23 @@ public static partial class BrawlMapBuilder
         if (creek) NotStatic(creek);
         int bridges = 0;
         foreach (float x in BridgeX) if (Prefab("PlankBridge", new Vector3(x, 0f, 0f), 0f, 1f, true)) bridges++;
-        var cw = creek ? creek.GetComponent<CreekWater>() : null;   // no slowing on the bridges (deck 2.3 m wide)
-        if (cw) { cw.dryAreas = BridgeX.Select(x => new Rect(x - 1.15f, -2.5f, 2.3f, 5f)).ToArray(); EditorUtility.SetDirty(cw); }
-        Prefab("CreekStones", Vector3.zero, 0f, 1f, false);
+        var dry = BridgeX.Select(x => new Rect(x - 1.15f, -2.5f, 2.3f, 5f)).ToList();   // no slowing on the bridges (deck 2.3 m wide)
+        bool koth = d.mode == GameMode.KingOfTheHill;
+        if (koth && Prefab("CreekDeck", Vector3.zero, 0f, 1f, true))   // the hill: a landing stage in the middle of the creek
+            dry.Add(new Rect(-DeckHalf.x, -DeckHalf.y, DeckHalf.x * 2f, DeckHalf.y * 2f));
+        if (d.mode == GameMode.Payload && pathSamples != null)
+        {   // the rail track crosses the creek on its ballast bed (it reads as a dry causeway): no slowing on it
+            var cross = pathSamples.Where(sp => Mathf.Abs(sp.z) < FortsThemeSetup.CreekHalfWidth + 0.3f).ToList();
+            if (cross.Count > 0)
+            {
+                float x0 = cross.Min(sp => sp.x) - 1.1f, x1 = cross.Max(sp => sp.x) + 1.1f;
+                dry.Add(new Rect(x0, -FortsThemeSetup.CreekHalfWidth - 0.3f, x1 - x0, (FortsThemeSetup.CreekHalfWidth + 0.3f) * 2f));
+            }
+        }
+        var cw = creek ? creek.GetComponent<CreekWater>() : null;
+        if (cw) { cw.dryAreas = dry.ToArray(); EditorUtility.SetDirty(cw); }
+        // stepping stones at x = 0, unless the hill deck or a payload / robot track crosses there (the track fords the creek)
+        if (!koth && pathSamples == null) Prefab("CreekStones", Vector3.zero, 0f, 1f, false);
         Physics.SyncTransforms();
         var rnd = new Random(d.seed + 41);
         int bank = 0;
@@ -198,6 +351,8 @@ public static partial class BrawlMapBuilder
             var p = new Vector3(x + Jit(rnd, 0.3f), 0f, -zb - (float)rnd.NextDouble() * 0.25f);
             if (Physics.CheckSphere(p + Vector3.up * 0.7f, 0.55f, 1 << WallLayer, QueryTriggerInteraction.Ignore)) continue;
             if (BridgeX.Any(bx => Mathf.Abs(-p.x - bx) < 2.0f)) continue;
+            if (koth && Mathf.Abs(p.x) < DeckHalf.x + 0.6f) continue;
+            if (pathSamples != null && (DistToPath(p) < 2.2f || DistToPath(-p) < 2.2f)) continue;
             double v = rnd.NextDouble();
             string k = v < 0.5 ? "BankRocks" : v < 0.85 && prefabs.ContainsKey("PondReeds") ? "PondReeds" : null;
             if (k == null) continue;
@@ -219,6 +374,7 @@ public static partial class BrawlMapBuilder
         {
             var p = new Vector3(Jit(rnd, 14f), 0f, Jit(rnd, 19f));
             if (Mathf.Abs(p.z) < CreekBand) continue;
+            if (pathSamples != null && DistToPath(p) < 1.8f) continue;
             if (Physics.CheckSphere(p + Vector3.up * 1.3f, 1.0f, ~0, QueryTriggerInteraction.Ignore)) continue;
             if (spawnPoints != null && spawnPoints.Any(sp => (sp - p).sqrMagnitude < 9f)) continue;
             Prefab(Pick(rnd, "PebblePatch", "Wildflowers", "Wildflowers"), p, rnd.Next(360), 1f, false);

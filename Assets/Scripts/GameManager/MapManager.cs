@@ -244,4 +244,10 @@ public enum Map: byte
     Map_Brawl_HauntedTemple,  // Zombie, Japan
     Map_Brawl_CrystalRail,    // Payload, Cave (replaces the hand-made Map_Brawl_Payload, Nov 2026)
     Map_Brawl_CreeksideForts, // Competitive, Forts (Dec 2026)
+    Map_Brawl_FortRaid,       // CaptureTheFlag, Forts
+    Map_Brawl_CreekCrown,     // KingOfTheHill, Forts
+    Map_Brawl_TimberExpress,  // Payload, Forts
+    Map_Brawl_OutpostWorks,   // MannVsMachine, Forts
+    Map_Brawl_StockadeArena,  // JungleBoss, Hale, Forts
+    Map_Brawl_GhostFort,      // Zombie, Forts
 }

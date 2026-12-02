@@ -711,8 +711,15 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
 - **Forts theme** (`Theme.Forts`, 2 Dec 2026; BrawlMapBuilderForts.cs + FortsThemeSetup.cs, props in Tools/IceArt/props22.py,
   floor `forts_tex.py` -> FortGround.png): Tho asked for a map "in the 2Fort setting"; it is an ORIGINAL two-forts map
   (not a copy of 2Fort's layout, buildings, bridge or names): two rival 1960s-70s outposts across a creek in a meadow
-  canyon. First and only map so far: `Map_Brawl_CreeksideForts` "Creekside Forts" (Competitive, new layout, seed 2601,
-  last in the `Map` enum, 5 tickets). **Props change with the half** (`FortsTile` picks by p.z; the layout stays
+  canyon. One map per mode, all new layouts, all 5 tickets, last in the `Map` enum: `Map_Brawl_CreeksideForts` "Creekside
+  Forts" (Competitive, seed 2601), `FortRaid` (CTF), `CreekCrown` (KOTH), `TimberExpress` (Payload, path (4,16.5)/(4,7)/
+  (0,3)), `OutpostWorks` (MvM, path (-5,16.5)/(-5,9)/(0,4)), `StockadeArena` (Boss, Hale), `GhostFort` (Zombie). Both
+  paths cross the creek at x = 0 (clear of the bridges at +-6). **KOTH**: the point (always at the centre) stands on
+  `CreekDeck`, a 6.2 x 5.8 m timber landing stage in the creek (deck top 0.2, no rails; dry area), `FortsAfterMode` lifts
+  Point / PointBase by 0.2 after SetupMode (KothPoint's radius 2.2 fits on it; its line-of-sight ray starts 1 m up, the
+  deck does not block it). **Payload**: the track's ballast bed crosses the creek like a causeway, so its crossing is a
+  dry area too (pushers not slowed on it); MvM has no rails, the robots wade. No stepping stones on KOTH / path maps.
+  **Props change with the half** (`FortsTile` picks by p.z; the layout stays
   point-mirrored): RED half (z < 0) = timber: `#` StockadeWall / WoodCrates / LogPile, `x` WoodBarrels / WoodCrate, `f`
   RailFence, `t` TimberLamp / FirTree; BLUE half (z > 0) = concrete and steel: `#` BunkerBlock / WoodCrates / DrumRack,
   `x` SteelDrums / Generator, `f` GuardRail, `t` SteelLamp / Searchlight / FirTree. **No team colours on the props in
@@ -736,7 +743,9 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   Checked: Blender previews of all 35 props, editor renders (top view, match camera at both ends), icon, creek speed
   (0.7 in water incl. agent height, 1.0 on the decks), NavMesh path across a bridge, red-to-blue path, Creek shader
   compiles for Metal / GLES3 / Vulkan. NOT played: the editor's PlayFab login failed ("Unable to complete SSL
-  connection") on 2 Dec 2026, so no solo match yet; not seen on a phone. Do not put the new map id into Title Data yet.
+  connection") on 2 Dec 2026, so no solo match yet; not seen on a phone. Do not put the new map ids into Title Data yet.
+  The 6 mode maps (2 Dec 2026): built with red-to-blue paths complete, no spawn off the NavMesh, flag / cart PhotonView
+  scene ids as on the Japan maps, top views + icons checked, causeway / deck speeds checked; none played yet.
 - **Candy theme** (`Theme.Candy`, BrawlMapBuilderCandy.cs + CandyThemeSetup.cs, props in Tools/IceArt/props18.py,
   textures `candy_tex.py` -> CandyGround.png / ChocoFlow.png): a candy kingdom (1960s-70s sweet shop spirit). `#` one
   family per wall: WaferBlock, CakeBlock, ChocoBlock, GumdropStack, MarshmallowStack; `x` Cupcake / GumballMachine /
