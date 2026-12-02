@@ -708,6 +708,35 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   Builder gotcha: tiles are moved after they are made, so their colliders sit at the origin until
   `Physics.SyncTransforms()`: a placement pass that tests the physics scene (CheckBox / CheckSphere) must sync first
   (PlaceBogPuddles never got its middle puddle for this reason).
+- **Forts theme** (`Theme.Forts`, 2 Dec 2026; BrawlMapBuilderForts.cs + FortsThemeSetup.cs, props in Tools/IceArt/props22.py,
+  floor `forts_tex.py` -> FortGround.png): Tho asked for a map "in the 2Fort setting"; it is an ORIGINAL two-forts map
+  (not a copy of 2Fort's layout, buildings, bridge or names): two rival 1960s-70s outposts across a creek in a meadow
+  canyon. First and only map so far: `Map_Brawl_CreeksideForts` "Creekside Forts" (Competitive, new layout, seed 2601,
+  last in the `Map` enum, 5 tickets). **Props change with the half** (`FortsTile` picks by p.z; the layout stays
+  point-mirrored): RED half (z < 0) = timber: `#` StockadeWall / WoodCrates / LogPile, `x` WoodBarrels / WoodCrate, `f`
+  RailFence, `t` TimberLamp / FirTree; BLUE half (z > 0) = concrete and steel: `#` BunkerBlock / WoodCrates / DrumRack,
+  `x` SteelDrums / Generator, `f` GuardRail, `t` SteelLamp / Searchlight / FirTree. **No team colours on the props in
+  the arena** (Tho, 2 Dec 2026: first "thay các thùng đỏ thành các thùng gỗ", then "các thùng xanh cũng đổi thành gỗ,
+  bỏ việc tô màu cho từng đội ở các prop đi (trừ tường pháo đài xung quanh)"): bare wood, grey concrete, dark steel
+  (`steelp`), grey drums (`drump`), machine-green enamel (`enamelp`, generator, lamp shades); the bridges are bare wood.
+  Red / blue paint stays ONLY on the fort walls round the arena: the border pieces, the two gates and the backdrop
+  blockhouse / watch tower. (The props were renamed then: RedCrateStack / SteelCrates -> WoodCrates, RedCrate ->
+  WoodCrate, RedBarrels -> WoodBarrels, BlueDrums -> SteelDrums; the old files are deleted.) Wall families:
+  `FortsWallKind` {0,1,0,2,0} (palisade / concrete twice as often). Bush MeadowGrass, decor PebblePatch / Wildflowers. Border:
+  StockadeBorderA/B/C (red end; B blockhouse, C lookout with pennant), BunkerBorderA/B/C (blue end; B watch tower, C
+  fuel tank), CanyonRockA/B/C (|z| < 6.5, by the creek), chosen by `FortsBorder(p)`; gates RedFortGate (red end) /
+  BlueFortGate (blue end) via `PlaceFortsGates`; backdrop Blockhouse / WatchTower / firs / canyon rocks. Lighting
+  GreekLook + GreekSun + FortsSky. FirTree crown kept ~2 m wide (top-down readability).
+  **Creek** (`Assets/Scripts/Map/CreekWater.cs`, BrawlFortress/Creek, placed by `PlaceCreek`): a 40 m strip along X at
+  z 0 (half width 1.95, slow box 1.7), wading x0.7 through `TerrainSpeed.FactorAt` (player + NavMesh agents), splashes
+  in CharacterFx. Two PlankBridges at x = +-6 (deck top 0.2 m, side rails = low cover) are dry through `CreekWater.dryAreas` (rects), NOT by height:
+  the NavMesh over the water lies ~0.17 m up, as high as the deck. CreekStones at x 0 (decor, still slow), BankRocks /
+  PondReeds along the banks. Rows 12-14 of a Forts layout must stay open. Map info `feat_creek`, strings `theme_Forts`,
+  `theme_desc_Forts`. Menu `Tools/Maps/Build Forts Maps`.
+  Checked: Blender previews of all 35 props, editor renders (top view, match camera at both ends), icon, creek speed
+  (0.7 in water incl. agent height, 1.0 on the decks), NavMesh path across a bridge, red-to-blue path, Creek shader
+  compiles for Metal / GLES3 / Vulkan. NOT played: the editor's PlayFab login failed ("Unable to complete SSL
+  connection") on 2 Dec 2026, so no solo match yet; not seen on a phone. Do not put the new map id into Title Data yet.
 - **Candy theme** (`Theme.Candy`, BrawlMapBuilderCandy.cs + CandyThemeSetup.cs, props in Tools/IceArt/props18.py,
   textures `candy_tex.py` -> CandyGround.png / ChocoFlow.png): a candy kingdom (1960s-70s sweet shop spirit). `#` one
   family per wall: WaferBlock, CakeBlock, ChocoBlock, GumdropStack, MarshmallowStack; `x` Cupcake / GumballMachine /

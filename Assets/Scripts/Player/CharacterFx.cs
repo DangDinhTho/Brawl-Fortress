@@ -123,7 +123,7 @@ public class CharacterFx : MonoBehaviour
         side = -side;
         if (!Grounded(feet)) return;
         if (bog) BrawlFx.Mud(feet, dir);
-        else if (WaterHole.IsInside(feet)) BrawlFx.Splash(feet, dir);
+        else if (WaterHole.IsInside(feet) || CreekWater.IsInside(feet)) BrawlFx.Splash(feet, dir);   // Savanna water holes, Forts creek
         else if (SlickIce.IsOn(feet)) BrawlFx.IceSpray(feet, dir);
         else if (stealth == null || !stealth.InBush) BrawlFx.Dust(feet, dir, side);
     }

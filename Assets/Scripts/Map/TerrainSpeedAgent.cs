@@ -10,7 +10,7 @@ using UnityEngine.AI;
 public static class TerrainSpeed
 {
     /// <summary>Speed multiplier for a character at p moving along moveDir (any length; zero = standing still).</summary>
-    public static float FactorAt(Vector3 p, Vector3 moveDir) => BogPuddle.SpeedFactorAt(p) * OceanCurrent.FactorAt(p, moveDir) * ToriiPath.FactorAt(p) * SlickIce.SpeedFactorAt(p);
+    public static float FactorAt(Vector3 p, Vector3 moveDir) => BogPuddle.SpeedFactorAt(p) * OceanCurrent.FactorAt(p, moveDir) * ToriiPath.FactorAt(p) * SlickIce.SpeedFactorAt(p) * CreekWater.SpeedFactorAt(p);
 
     static float nextAgentScan;
     /// <summary>Called by the map features: gives every NavMesh agent (bots spawn and respawn) a TerrainSpeedAgent,

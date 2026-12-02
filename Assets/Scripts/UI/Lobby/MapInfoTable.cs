@@ -132,6 +132,7 @@ public static class MapInfoTable
         { Map.Map_Brawl_LanternWorks, "Japan" },
         { Map.Map_Brawl_KomainuCourt, "Japan" },
         { Map.Map_Brawl_HauntedTemple, "Japan" },
+        { Map.Map_Brawl_CreeksideForts, "Forts" },
         { Map.Map_Brawl_HaleJungle, "Western" },
         { Map.Map_Brawl_ZombieYard, "Cave" },
         { Map.Map_Brawl_HaleMesa, "Western" },

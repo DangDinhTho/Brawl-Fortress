@@ -51,6 +51,7 @@ public static class MapInfo
             case "Ocean": return new Color(0.3f, 0.9f, 0.95f);
             case "Savanna": return new Color(1f, 0.7f, 0.35f);
             case "Japan": return new Color(1f, 0.55f, 0.65f);
+            case "Forts": return new Color(0.55f, 0.85f, 0.45f);
             case "Western": return new Color(1f, 0.65f, 0.4f);
             case "Bamboo": return new Color(0.55f, 0.95f, 0.4f);
             case "Cave": return new Color(0.5f, 0.75f, 1f);
@@ -70,6 +71,7 @@ public static class MapInfo
             case "Ocean": list.Add(new Feature(LocalizationManager.Localize("feat_current"), new Color(0.3f, 0.9f, 1f))); break;
             case "Savanna": list.Add(new Feature(LocalizationManager.Localize("feat_waterhole"), new Color(0.4f, 1f, 0.6f))); break;
             case "Japan": list.Add(new Feature(LocalizationManager.Localize("feat_torii"), new Color(1f, 0.35f, 0.3f))); break;
+            case "Forts": list.Add(new Feature(LocalizationManager.Localize("feat_creek"), new Color(0.4f, 0.8f, 1f))); break;   // CreekWater.cs
             case "XmasNight":
                 list.Add(new Feature(LocalizationManager.Localize("feat_gifts"), new Color(1f, 0.86f, 0.35f)));
                 list.Add(new Feature(LocalizationManager.Localize("feat_night"), new Color(1f, 0.82f, 0.4f)));

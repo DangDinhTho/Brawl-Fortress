@@ -352,6 +352,7 @@ public class ConfigManager
         (GameMode.Competitive, Map.Map_Brawl_CoralKingdom, 5),
         (GameMode.Competitive, Map.Map_Brawl_BaobabGrove, 5),
         (GameMode.Competitive, Map.Map_Brawl_SakuraShrine, 5),
+        (GameMode.Competitive, Map.Map_Brawl_CreeksideForts, 5),
         (GameMode.CaptureTheFlag, Map.Map_Brawl_CTF, 0),
         (GameMode.CaptureTheFlag, Map.Map_Brawl_GemHeist, 0),
         (GameMode.CaptureTheFlag, Map.Map_Brawl_BambooRaid, 0),

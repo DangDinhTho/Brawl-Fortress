@@ -169,6 +169,7 @@ public static class IceThemeSetup
         made += OceanThemeSetup.Setup(reference, props);   // underwater material, seabed floor, caustics, current lane, sky
         made += SavannaThemeSetup.Setup(reference);         // savanna floor, water hole, sky
         made += JapanThemeSetup.Setup(reference);           // shrine yard floor, torii path box, sky
+        made += FortsThemeSetup.Setup(reference);           // meadow floor, creek, sky
         AssetDatabase.SaveAssets();
         return made + " prefabs in " + PrefabDir + " (material " + (reference ? reference.shader.name : "Standard") + ")";
     }
@@ -361,7 +362,9 @@ public static class IceThemeSetup
             || name.StartsWith("KopjeRock") || name == "ThornBoma" || name == "TermiteMound" || name == "SafariStack" || name == "SavannaBoulder"
             || name == "DeadLog" || name == "ElephantSkull" || name == "WaterBarrels" || name == "SafariCrate" || name == "ThornHedge"
             || name == "IshigakiStones" || name == "BambooFenceWall" || name == "SakeBarrels" || name == "PlasterWall" || name == "MossRock"
-            || name == "StoneLanternLow" || name == "WaterBasin" || name == "OfferingBox" || name == "TaruStack" || name == "BambooFence")
+            || name == "StoneLanternLow" || name == "WaterBasin" || name == "OfferingBox" || name == "TaruStack" || name == "BambooFence"
+            || name == "StockadeWall" || name == "WoodCrates" || name == "LogPile" || name == "BunkerBlock" || name == "DrumRack"
+            || name == "WoodBarrels" || name == "WoodCrate" || name == "SteelDrums" || name == "Generator" || name == "RailFence" || name == "GuardRail")
         {
             // snow drips hang over the edge: keep the collider inside its 1.5 m tile so it never blocks the next one
             var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, b.center.y, 0f);
@@ -382,7 +385,19 @@ public static class IceThemeSetup
             case "SugarGrass": case "Sprinkles": case "WrappedCandy": case "ChocoChips": case "CandyCastle": case "GingerbreadHouse": case "LayerCake":
             case "KelpGrass": case "Starfish": case "SeaShells": case "SeaUrchins": case "CoralBits": case "AtlantisTemple": case "SunkenShip": case "GiantScallop":
             case "SavannaGrass": case "StrawTuft": case "AloePlant": case "HornSkull": case "SavannaStones": case "PondReeds": case "BaobabGiant": case "Giraffe": case "Elephant": case "SafariCamp":
-            case "BambooGrass": case "SteppingStones": case "MossTuft": case "PetalScatter": case "ZenStones": case "PathSlab": case "Pagoda": case "ShrineHall": case "SnowPeak": return;   // walk through / ground decor
+            case "BambooGrass": case "SteppingStones": case "MossTuft": case "PetalScatter": case "ZenStones": case "PathSlab": case "Pagoda": case "ShrineHall": case "SnowPeak":
+            case "MeadowGrass": case "PebblePatch": case "Wildflowers": case "BankRocks": case "CreekStones": case "Blockhouse": case "WatchTower": return;   // walk through / ground decor
+            case "PlankBridge":
+                {   // the deck (walked on: its top at 0.2 m) and the two side rails (low cover); the posts stand in the rails
+                    var deck = go.AddComponent<BoxCollider>(); deck.center = new Vector3(0f, 0.1f, 0f); deck.size = new Vector3(2.2f, 0.2f, 4.0f);
+                    foreach (float sx in new[] { -1.06f, 1.06f })
+                    { var rail = go.AddComponent<BoxCollider>(); rail.center = new Vector3(sx, 0.6f, 0f); rail.size = new Vector3(0.16f, 1.0f, 4.35f); }
+                    return;
+                }
+            case "TimberLamp": Capsule(go, 0.16f, 3.4f); return;
+            case "SteelLamp": Capsule(go, 0.2f, 3.4f); return;
+            case "Searchlight": Capsule(go, 0.56f, 2.0f); return;
+            case "FirTree": Capsule(go, 0.45f, 3.8f); return;
             case "Igloo": case "SnowRock": case "IceBoulder":
                 foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true)) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
                 return;
@@ -410,6 +425,9 @@ public static class IceThemeSetup
             case "ReefWallA": case "ReefWallB": case "ReefWallC":
             case "SavannaRidgeA": case "SavannaRidgeB": case "SavannaRidgeC":
             case "ShrineWallA": case "ShrineWallB": case "ShrineWallC":
+            case "StockadeBorderA": case "StockadeBorderB": case "StockadeBorderC":
+            case "BunkerBorderA": case "BunkerBorderB": case "BunkerBorderC":
+            case "CanyonRockA": case "CanyonRockB": case "CanyonRockC":
                 {   // the column body only (not the toppled columns and cracks in front, ~1 m), and tall enough that the
                     // border stays a wall above the low basalt: the lava lake behind it is out of bounds
                     var bc = go.AddComponent<BoxCollider>(); float h = Mathf.Max(b.size.y, 6f);
@@ -456,7 +474,7 @@ public static class IceThemeSetup
             case "MagmaPillar": Capsule(go, 0.55f, 2.7f); return;
             case "BurntPine": Capsule(go, 0.30f, 3.0f); return;
             case "IceGate": case "XmasGate":
-            case "TempleGate": case "VolcanoGate": case "FactoryGate": case "CircusGate": case "AirlockGate": case "SwampGate": case "GreekGate": case "CandyGate": case "AtlantisGate": case "SafariGate": case "ToriiGate": { var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 4.5f, 0f); bc.size = new Vector3(11f, 9f, 2.4f); return; }   // the pylons only, not the sand in front
+            case "TempleGate": case "VolcanoGate": case "FactoryGate": case "CircusGate": case "AirlockGate": case "SwampGate": case "GreekGate": case "CandyGate": case "AtlantisGate": case "SafariGate": case "ToriiGate": case "RedFortGate": case "BlueFortGate": { var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0f, 4.5f, 0f); bc.size = new Vector3(11f, 9f, 2.4f); return; }   // the pylons only, not the sand in front
             case "PalmTree": Capsule(go, 0.25f, 3.2f); return;
             case "CatStatue": Capsule(go, 0.55f, 2.3f); return;
             case "LotusColumn": Capsule(go, 0.50f, 3.0f); return;

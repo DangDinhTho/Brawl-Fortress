@@ -30,7 +30,7 @@ public static partial class BrawlMapBuilder
     const float DecalLift = 0.012f;
 
     static readonly string[] EndGates = { "IceGate", "XmasGate", "TempleGate", "VolcanoGate", "FactoryGate", "CircusGate", "AirlockGate",
-                                          "SwampGate", "GreekGate", "CandyGate", "AtlantisGate", "SafariGate", "ToriiGate" };
+                                          "SwampGate", "GreekGate", "CandyGate", "AtlantisGate", "SafariGate", "ToriiGate", "RedFortGate", "BlueFortGate" };
     static readonly string[] EndLakeNames = { "LavaLake", "AcidLake", "SeaWater", "ChocoLake" };
 
     /// <summary>Largest uniform scale (at most 0.98, the old size) at which the gate, turned to the arena with its centre at
@@ -87,7 +87,8 @@ public static partial class BrawlMapBuilder
     // ------------------------------------------------------------------ the camera's view behind the spawns
     /// <summary>Border piece families (variants A / B / C) that PrepareBorderAndGround lays round the arena.</summary>
     static readonly string[] BorderFamilies = { "GlacierWall", "IceCliff", "SandCliff", "BasaltRim", "FactoryWall", "CircusWall", "CraterWall",
-                                                "SwampBank", "GreekCliff", "CandyWall", "ReefWall", "SavannaRidge", "ShrineWall" };
+                                                "SwampBank", "GreekCliff", "CandyWall", "ReefWall", "SavannaRidge", "ShrineWall",
+                                                "StockadeBorder", "BunkerBorder", "CanyonRock" };
     /// <summary>The match camera's lines of sight to what must stay visible at the ends: every spawn point (and 1 m behind
     /// it) and the bomb hole of Payload / MvM, from the chest (CamTargetY) and 1.2 m to either side.</summary>
     static List<Ray> EndCamRays(out float len)

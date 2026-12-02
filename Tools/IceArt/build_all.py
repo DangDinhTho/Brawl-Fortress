@@ -12,7 +12,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 from common import reset, finish, export_fbx, render_preview, OUT, PREVIEW
-import props1, props2, props3, props4, props5, props6, props7, props8, props9, props10, props11, props12, props13, props14, props15, props16, props17, props18, props19, props20, props21, grass
+import props1, props2, props3, props4, props5, props6, props7, props8, props9, props10, props11, props12, props13, props14, props15, props16, props17, props18, props19, props20, props21, props22, grass
 
 # name -> builder (the latest version of each piece)
 BUILDERS = {
@@ -358,6 +358,41 @@ BUILDERS = {
     'Pagoda': props21.build_pagoda,
     'ShrineHall': props21.build_shrinehall,
     'SnowPeak': props21.build_snowpeak,
+    # Forts theme (two rival 1960s-70s outposts across a creek: red timber stockade vs blue concrete post)
+    'StockadeWall': props22.build_stockadewall,
+    'WoodCrates': props22.build_woodcrates,
+    'LogPile': props22.build_logpile,
+    'BunkerBlock': props22.build_bunkerblock,
+    'DrumRack': props22.build_drumrack,
+    'WoodBarrels': props22.build_woodbarrels,
+    'WoodCrate': props22.build_woodcrate,
+    'SteelDrums': props22.build_steeldrums,
+    'Generator': props22.build_generator,
+    'RailFence': props22.build_railfence,
+    'GuardRail': props22.build_guardrail,
+    'TimberLamp': props22.build_timberlamp,
+    'FirTree': props22.build_firtree,
+    'SteelLamp': props22.build_steellamp,
+    'Searchlight': props22.build_searchlight,
+    'MeadowGrass': props22.build_meadowgrass,
+    'PebblePatch': props22.build_pebblepatch,
+    'Wildflowers': props22.build_wildflowers,
+    'BankRocks': props22.build_bankrocks,
+    'CreekStones': props22.build_creekstones,
+    'PlankBridge': props22.build_plankbridge,
+    'StockadeBorderA': lambda: props22.build_stockadeborder('A', 4401, 'StockadeBorderA'),
+    'StockadeBorderB': lambda: props22.build_stockadeborder('B', 4402, 'StockadeBorderB'),
+    'StockadeBorderC': lambda: props22.build_stockadeborder('C', 4403, 'StockadeBorderC'),
+    'BunkerBorderA': lambda: props22.build_bunkerborder('A', 4411, 'BunkerBorderA'),
+    'BunkerBorderB': lambda: props22.build_bunkerborder('B', 4412, 'BunkerBorderB'),
+    'BunkerBorderC': lambda: props22.build_bunkerborder('C', 4413, 'BunkerBorderC'),
+    'CanyonRockA': lambda: props22.build_canyonrock('A', 4421, 'CanyonRockA'),
+    'CanyonRockB': lambda: props22.build_canyonrock('B', 4422, 'CanyonRockB'),
+    'CanyonRockC': lambda: props22.build_canyonrock('C', 4423, 'CanyonRockC'),
+    'RedFortGate': props22.build_redfortgate,
+    'BlueFortGate': props22.build_bluefortgate,
+    'Blockhouse': props22.build_blockhouse,
+    'WatchTower': props22.build_watchtower,
     # earlier ice pieces (still used as fallbacks)
     'IceCliffA': lambda: props5.build_icecliff(201, 'IceCliffA'),
     'IceCliffB': lambda: props5.build_icecliff(202, 'IceCliffB'),
