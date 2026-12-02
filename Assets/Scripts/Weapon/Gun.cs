@@ -424,12 +424,14 @@ public class Gun : Weapon
     {
         fire = false;
         reload = false;
+        resumeReload = false;
         weaponState = WeaponState.Idle;
         blockFire = false;
     }
 
     public void ResetGun()
     {
+        resumeReload = false;
         bulletInClip = weaponConfig.weaponStats.clipSize;
         inventory = weaponConfig.weaponStats.inventorySize;
     }
@@ -437,6 +439,7 @@ public class Gun : Weapon
     public override void BeginFire()
     {
         if (blockFire) return;
+        if (CanInterruptReload) InterruptReload();
         if (bulletInClip <= 0 && weaponState != WeaponState.Reloading)
         {
             OnClipEmpty?.Invoke();
@@ -450,7 +453,12 @@ public class Gun : Weapon
 
     public override void FireLoop()
     {
-        if (blockFire || !fire || weaponState == WeaponState.Reloading) return;
+        if (blockFire || !fire) return;
+        if (weaponState == WeaponState.Reloading)
+        {
+            if (!CanInterruptReload) return;
+            InterruptReload();   // held fire: the next shot leaves as soon as a bullet is in
+        }
         if (bulletInClip <= 0 && weaponState != WeaponState.Reloading)
         {
             //FinishFire();
@@ -473,17 +481,47 @@ public class Gun : Weapon
     }
 
     /// <summary>Brawl-Stars style: reload starts right after the last bullet is fired (Tap and Hold), not on the next fire attempt.</summary>
+    /// <summary>Also after a shot that interrupted a reload: the reload goes on until the clip is full.</summary>
     protected void ReloadIfEmpty()
     {
-        if (bulletInClip > 0 || weaponState == WeaponState.Reloading || !gameObject.activeInHierarchy) return;
+        if ((bulletInClip > 0 && !resumeReload) || weaponState == WeaponState.Reloading || !gameObject.activeInHierarchy) return;
         StartReload();
     }
 
-    protected float reloadStartTime, reloadDuration;
+    protected float reloadStartTime, reloadDuration, reloadStartDelay;
+    /// <summary>A shot interrupted the reload: it restarts after the shot, and only once the shot's cooldown (interval)
+    /// is over. Without that wait a bullet came back faster than the gun fires and the reload cost nothing.</summary>
+    protected bool resumeReload;
+    Coroutine reloadRoutine;
     public bool IsReloading => weaponState == WeaponState.Reloading;
-    public override bool ReadyToFire => base.ReadyToFire && !IsReloading && bulletInClip > 0;
-    /// <summary>Reload progress 0..1 (time-based, used by FootRing), -1 when not reloading.</summary>
-    public float ReloadProgress => !IsReloading ? -1f : reloadDuration <= 0f ? 1f : Mathf.Clamp01((Time.time - reloadStartTime) / reloadDuration);
+    /// <summary>Brawl Stars style (Dec 2026): a gun reloaded bullet by bullet (timeReload > 0) can fire as soon as one
+    /// bullet is in; the shot stops the reload. Magazine reloads (timeReload 0) still lock the gun until done.</summary>
+    public bool CanInterruptReload => IsReloading && reload && bulletInClip > 0 && weaponConfig.weaponStats.timeReload > 0;
+    public override bool ReadyToFire => base.ReadyToFire && bulletInClip > 0 && (!IsReloading || CanInterruptReload);
+    /// <summary>Reload progress 0..1 (ammo bar, FootRing), -1 when not reloading. Bullet by bullet: the share of the
+    /// bullets already in (0 during the start delay), so the bar never shows a bullet that cannot be fired yet.</summary>
+    public float ReloadProgress
+    {
+        get
+        {
+            if (!IsReloading) return -1f;
+            float perBullet = weaponConfig.weaponStats.timeReload;
+            if (perBullet > 0f && maxReloadLoop > 0)
+                return Mathf.Clamp01((Time.time - reloadStartTime - reloadStartDelay) / (maxReloadLoop * perBullet));
+            return reloadDuration <= 0f ? 1f : Mathf.Clamp01((Time.time - reloadStartTime) / reloadDuration);
+        }
+    }
+
+    void InterruptReload()
+    {
+        if (reloadRoutine != null) StopCoroutine(reloadRoutine);
+        reloadRoutine = null;
+        reload = false;
+        resumeReload = true;
+        weaponState = WeaponState.Idle;
+        OnReloadDone?.Invoke();
+        OnFinishReload?.Invoke();
+    }
 
 
     public override void FinishFire()
@@ -495,7 +533,8 @@ public class Gun : Weapon
 
     public virtual void StartReload()
     {
-        if (weaponState == WeaponState.Reloading || inventory <= 0) return;
+        if (weaponState == WeaponState.Reloading) return;
+        if (inventory <= 0) { resumeReload = false; return; }
         //blockFire = true;
         weaponState = WeaponState.Reloading;
         OnStartReload?.Invoke();
@@ -506,8 +545,9 @@ public class Gun : Weapon
         //weaponState = WeaponState.DelayStartReload;
         reloadStartTime = Time.time;
         var st = weaponConfig.weaponStats;
-        reloadDuration = st.delayReload + (st.timeReload > 0 ? maxReloadLoop * st.timeReload : 0f) + st.delayFinishReload;
-        StartCoroutine(LoopReload());
+        reloadStartDelay = resumeReload ? Mathf.Max(st.delayReload, st.interval) : st.delayReload;
+        reloadDuration = reloadStartDelay + (st.timeReload > 0 ? maxReloadLoop * st.timeReload : 0f) + st.delayFinishReload;
+        reloadRoutine = StartCoroutine(LoopReload());
     }
 
     public virtual void ReloadLoop()
@@ -635,9 +675,9 @@ public class Gun : Weapon
     public virtual IEnumerator LoopReload()
     {
 
-        if (weaponConfig.weaponStats.delayReload > 0)
+        if (reloadStartDelay > 0)
         {
-            yield return new WaitForSeconds(weaponConfig.weaponStats.delayReload);
+            yield return new WaitForSeconds(reloadStartDelay);
             //blockFire = false;
         }
 
@@ -672,6 +712,7 @@ public class Gun : Weapon
         }
 
         reload = false;
+        if (bulletInClip >= weaponConfig.weaponStats.clipSize || inventory <= 0) resumeReload = false;
 
         OnReloadDone?.Invoke();
 
@@ -686,6 +727,7 @@ public class Gun : Weapon
 
         OnFinishReload?.Invoke();
         blockFire = false;
+        reloadRoutine = null;
         if (weaponState == WeaponState.Reloading)
             weaponState = WeaponState.Idle;
 

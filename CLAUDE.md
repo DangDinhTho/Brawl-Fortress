@@ -65,6 +65,17 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   RocketLauncher (2.8 s) and SyringeGun (0.8 s) unchanged. Controllers changed for it: Engineer Primary reload state speed
   1.2 (3.125 s clip -> 2.6 s), Scout Primary reload uses the per-shell loop clip (the start clip froze on its last frame),
   Pyro Secondary reload leaves on `UpperState` != 2 (was `BodyState` != 2: it restarted all the time). Not seen in a match.
+- **Shooting during a reload** (2 Dec 2026, Tho: like Brawl Stars): a gun reloaded bullet by bullet (`timeReload` > 0:
+  GrenadeLauncher, StickybombLauncher, Shotgun, Scattergun, RocketLauncher, BlackBox) fires as soon as one bullet is in
+  (`Gun.CanInterruptReload`, `ReadyToFire`; the shot stops the reload: `InterruptReload`). The reload then restarts by
+  itself after the shot (`resumeReload`, until the clip is full) but only once the shot's cooldown is over: start delay
+  = max(`delayReload`, `interval`). Do not drop that wait: a bullet comes back faster than the gun fires (0.35-0.65 s vs
+  0.6-1.0 s), so spamming would never run dry; with it one shot per `interval` + `timeReload`, about the same sustained
+  rate as the old full lock-out. Magazine reloads (`timeReload` 0: Pistol, Revolver, Smg, SyringeGun) still lock the gun.
+  Bots do not use it (`Attack` waits while `fpsState` is Reloading). `Gun.ReloadProgress` now counts the bullets really
+  in (0 during the start delay) so the ammo bar never shows a bullet that cannot be fired. Checked in a solo match
+  (BrawlScene, Demoman, taps by script, live stats 0.75 / 0.65 / 0.5): shot with 2 of 6 in, next bullet 1.47 s later,
+  full again 4.6 s later. Not tried: on a phone, hold weapons, multiplayer.
 
 ## Networking notes
 - Connect only through `LobbyManager.ConnectTo(region)` (ConnectUsingSettings with a copied AppSettings +
