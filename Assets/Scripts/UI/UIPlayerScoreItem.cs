@@ -17,7 +17,13 @@ public class UIPlayerScoreItem : MonoBehaviour
         txtKill.text = score.kills.ToString();
         txtDeath.text = score.deaths.ToString();
         txtDamage.text = score.damages.ToString();
-        classIcon.sprite = GUIManager.instan.GetClassIcon($"leaderboard_class_{score.classId}");
+        // Team emblem (Assets/GUIComplete/class_icons/class_emblem_<class>_<red|blue>, Dec 2026); old white icon as fallback
+        Team team = score.team == Team.blue ? Team.blue : Team.red;
+        Sprite icon = GUIManager.instan.GetClassIcon($"class_emblem_{score.classId}_{team}");
+        if (icon == null) icon = GUIManager.instan.GetClassIcon($"leaderboard_class_{score.classId}");
+        classIcon.sprite = icon;
+        classIcon.color = Color.white;
+        classIcon.preserveAspect = true;
     }
 
     public void SetColor(Team team)

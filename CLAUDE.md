@@ -338,6 +338,14 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   trading list, reward / crate popups. The loadout panel's brown TF2 background is now the blue Background_06 of the
   other popups (class name and dotted line white), also done by the same menu.
 
+## Class emblems (2 Dec 2026)
+- Tho's round class emblems (red / blue per class) = `Assets/GUIComplete/class_icons/class_emblem_<class>_<red|blue>.png`
+  (256 px, in ClassIconAtlas through its folder packable), cut from his sheet by `Tools/IconSheet/class_emblems/cut_emblems.py`
+  (sheet_fixed.png = the sheet with the generator's sparkle mark removed from the blue Spy rim). Used by the scoreboard
+  (`UIPlayerScoreItem`: by the row's team; old white `leaderboard_class_*` as fallback; icon 48 px, was 40). The only
+  place the game showed a class icon; the avatars (`class_<class><team>`, portraits) and the role icons on the
+  PopupSelectClass cards (`Icon_RoleIcon_*`) are separate and unchanged.
+
 ## Engineer sentry aim (Nov 2026)
 - Tho: the sentry turns only about the world Y axis (top-down camera). `SentryLookAt.yawOnly` (default true; all 3
   levels in Resources/Buildables/Sentry.prefab) aims the pitch bone at the target's point at the barrel's own height,
