@@ -22,6 +22,10 @@ FlatKit (toon shading), DOTween. Windows, Rider.
 - **FlashScene** (`Assets/Scenes/FlashScene.unity`): Tho never leaves his own edits there unsaved. If it shows unsaved
   changes you did not make, close it without saving. To test in Play mode start from FlashScene via
   `EditorSceneManager.playModeStartScene` instead of opening it (opening it marks it dirty); reset it to null afterwards.
+  3 Dec 2026: the "anim home" commit (1 Dec) had FlashScene rewritten by a non-Unity serializer (runtime fields such as
+  `m_CallsDirty`, button calls as one-line `{m_Target: ..., m_TargetAssemblyTypeName: LoginManager, Assembly-CSharp, ...}`:
+  the comma breaks the YAML, Unity lost every method name) -> no login / sign-up button did anything. Restored from
+  8cce9ec3e. Never write a scene / prefab with a YAML tool; after any scene save, check `m_MethodName:` is not empty.
 - Never save or discard another unsaved scene without asking.
 - `Assets/SimpleLocalization/Resources/Localization/Main.csv` must keep **CRLF** line endings (the parser splits on
   `Environment.NewLine`; LF broke every string in the editor once). Columns: Key, English, Russian, Thai, Spanish, Vietnamese.
