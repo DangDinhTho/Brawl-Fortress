@@ -172,11 +172,10 @@ public class ConfigManager
         return new CharacterStats
         {
             characterClass = tf2Class,
-            // red team wins ~20% (Tho, 5 Dec 2026). Calibrated on Tho's matches at 10000/12000: red almost never
-            // won, the boss kept 1/3-1/2 of its health, so a team of 5 really deals only ~5000-6700 over the 180 s
-            // (a weapon-stats estimate gave ~28k: bots fight the melee boss far below their paper DPS).
-            // 20% win = HP at the 80th percentile of damage dealt (+-25% between teams) = ~1.2x the median ~5800.
-            maxHealth = tf2Class == TF2Class.yeti ? 7500 : 7000,
+            // 10000/12000 kept on Tho's call (5 Dec 2026) although in his matches red almost never won there
+            // (the boss kept 1/3-1/2 of its health = a team of 5 really deals only ~5000-6700 over the 180 s;
+            // a 20% red win rate would need ~7000/7500 = the 80th percentile of that damage).
+            maxHealth = tf2Class == TF2Class.yeti ? 12000 : 10000,
             speed = heavySpeed * 1.25f, // aggressive: clearly faster than a Heavy
         };
     }
