@@ -25,13 +25,13 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3278026630161277736}
+  serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
   m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 100, y: 100, z: 100}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8307861059503952694}
-  m_RootOrder: 2
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!137 &7006749616261498699
 SkinnedMeshRenderer:
@@ -50,6 +50,11 @@ SkinnedMeshRenderer:
   m_ReflectionProbeUsage: 1
   m_RayTracingMode: 3
   m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
@@ -72,9 +77,11 @@ SkinnedMeshRenderer:
   m_AutoUVMaxDistance: 0.5
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   serializedVersion: 2
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
@@ -102,8 +109,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   skinMesh: {fileID: 7006749616261498699}
   blueMats:
-  - {fileID: 2100000, guid: 29bdc5b8c8b71d34f9419d268b7c11ce, type: 2}
-  - {fileID: 2100000, guid: 0aea27a7b49ac84478ca6a2be100f117, type: 2}
+  - {fileID: 2100000, guid: 8d899afbd472c564a91bae49d2336045, type: 2}
+  - {fileID: 2100000, guid: c89fc823e039c404d87bd55a6c3f8ada, type: 2}
   redMats:
   - {fileID: 2100000, guid: 29bdc5b8c8b71d34f9419d268b7c11ce, type: 2}
   - {fileID: 2100000, guid: 0aea27a7b49ac84478ca6a2be100f117, type: 2}
@@ -130,6 +137,7 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3855146076512251166}
+  serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
   m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 100, y: 100, z: 100}
@@ -137,7 +145,6 @@ Transform:
   m_Children:
   - {fileID: 4899235232155646224}
   m_Father: {fileID: 8307861059503952694}
-  m_RootOrder: 1
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4291089766288588059
 GameObject:
@@ -164,13 +171,13 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4291089766288588059}
+  serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
   m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 100, y: 100, z: 100}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8307861059503952694}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!137 &2225653812972430267
 SkinnedMeshRenderer:
@@ -189,6 +196,11 @@ SkinnedMeshRenderer:
   m_ReflectionProbeUsage: 1
   m_RayTracingMode: 3
   m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
@@ -211,9 +223,11 @@ SkinnedMeshRenderer:
   m_AutoUVMaxDistance: 0.5
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   serializedVersion: 2
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
@@ -241,8 +255,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   skinMesh: {fileID: 2225653812972430267}
   blueMats:
-  - {fileID: 2100000, guid: 29bdc5b8c8b71d34f9419d268b7c11ce, type: 2}
-  - {fileID: 2100000, guid: 0aea27a7b49ac84478ca6a2be100f117, type: 2}
+  - {fileID: 2100000, guid: 8d899afbd472c564a91bae49d2336045, type: 2}
+  - {fileID: 2100000, guid: c89fc823e039c404d87bd55a6c3f8ada, type: 2}
   redMats:
   - {fileID: 2100000, guid: 29bdc5b8c8b71d34f9419d268b7c11ce, type: 2}
   - {fileID: 2100000, guid: 0aea27a7b49ac84478ca6a2be100f117, type: 2}
@@ -269,6 +283,7 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5374164169008640391}
+  serializedVersion: 2
   m_LocalRotation: {x: -0.7054342, y: 0.0000000050117346, z: 0.0000021213143, w: 0.7087754}
   m_LocalPosition: {x: -0, y: 0.00024642577, z: 0.016541248}
   m_LocalScale: {x: 1, y: 1, z: 1}
@@ -276,7 +291,6 @@ Transform:
   m_Children:
   - {fileID: 8181249625920662440}
   m_Father: {fileID: 8229342645482676140}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6246170769079243020
 GameObject:
@@ -304,6 +318,7 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6246170769079243020}
+  serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
@@ -313,7 +328,6 @@ Transform:
   - {fileID: 8229342645482676140}
   - {fileID: 838820556745583917}
   m_Father: {fileID: 0}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!205 &9214335102913869810
 LODGroup:
@@ -355,6 +369,7 @@ MonoBehaviour:
   ignorBones:
   - Shotpoint
   - ShotPoint
+  toyScale: 1
 --- !u!114 &7573573954335928276
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -391,11 +406,11 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8043779529962455783}
+  serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -0, y: 0.0000279921, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4899235232155646224}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

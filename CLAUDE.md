@@ -421,7 +421,18 @@ to Home (room dropped), so test from the normal Home flow)
   lies along any axis; using y made everything tiny and slow). Lookups: a coarse nearest-point field (0.035 h cells,
   0.2 h padding) + fine buckets (0.02 h) for exact near answers. Needs readable meshes: all item meshes are; the old
   Demoman body FBX (`Assets/Models/Classes/Demoman/TPS/Demoman.fbx`) was switched to Read/Write for it; old body renderer
-  names per class are in the set (`oldBody`). Editor: `ToyItemFitter.ClearCache()`, `LastReport`. Cost (editor, Mono):
+  names per class are in the set (`oldBody`). Editor: `ToyItemFitter.ClearCache()`, `LastReport`.
+  **v2 real-gap clamp** (5 Dec 2026, Tho: coats bulge at the belly): the itemFit torso scales (1.6-5.1) inflated the
+  item-to-body gap, and Smooth() bled big chest carries over the whole coat. Step 1 now descales the outward gap
+  (stretch along the normal = 1/|M^-1 * n|) and remembers the REAL gap per vertex (`maxGap` = old gap + margin); after
+  the smooth a clamp pulls every vertex back to at most that gap off the toy surface. LastReport appends
+  "clamped N (max/mean ...)": coats now sit within ~1.3% of height off the body (Spy coat mean d 0.005 h). Effect is
+  modest by eye (Heavy lower torso -11% width; parka/juggernaut already surface-hugging - most remaining belly IS the
+  chunky toy body + the coat's own thickness). Debug renders: `Tools/Characters/Render Item Fit Preview`
+  (Assets/Editor/ItemFitPreview.cs, 10 coat jobs, toy + old model + bodies, front = seen from the BACK (yaw 0) + side,
+  writes PNGs to the scratchpad path in OutDir). Gotcha found with it: demoman_gaelic_garb was ALREADY mangled by the
+  fitter before v2 (jagged chest/back), unchanged by the clamp - a separate fix if Tho asks. Old-model mode never fits
+  (verified: old Spy + overcoat renders clean). Cost (editor, Mono):
   first item of a class ~100-250 ms (fields), others 30-400 ms (3 LODs); a build (IL2CPP) is faster.
   Checked in editor renders of 27 items on all 9 toys (Home detail mesh, front + back): parka, kilt, jackets, boots,
   bandolier, belts show over the toy's painted clothes; hats cover the toy's own hat (a few look big: ushanka, bucket);
@@ -511,6 +522,37 @@ to Home (room dropped), so test from the normal Home flow)
   name, else catalog name: used by workshop / crafting / craft result / loadout cards and slots / buy confirm / taunt
   buttons / the in-match weapon dropdown. Old builds still show the catalog names. Names: English, <= 20 chars,
   same in every language; generic weapons keep plain names (Shotgun, Minigun...). Not seen in Play mode yet.
+
+## Team tint on workshop items (5 Dec 2026)
+- Many TF2 item textures leave the team region WHITE and tint it at run time over the base texture's ALPHA channel
+  ($blendtintbybasealpha: alpha 255 = tinted by the team colour, 0 = as drawn). Never implemented here (the red and
+  blue texture variants were identical copies), so those regions rendered white/grey on both teams. Fixed by BAKING
+  the tint into the PNGs: `Tools/ItemTint/bake_team_tint.py apply` (Assets/Models/WorkShopItems: 309 tintable of 860,
+  618 files baked) and `bake_team_tint_bright.py apply` (Assets/Art/BrightPort/ItemTextures, the graded `_bright`
+  copies most Demoman/Pyro/Sniper/Soldier/Spy item materials REALLY use - ItemTextureGrade.cs keeps alpha: 258 baked,
+  82 teamblue copies). Tints TF2 Team Spirit: red B8383B, blue 5885A2. "Tintable" = alpha is a real mask (<100 and
+  >200 present, area >3%) and the region under it is grey-ish (mean sat <0.25); `SKIP` / `FORCE` sets in the script =
+  eye-check overrides, originals in Tools/ItemTint/backup[_bright] and every bake reads FROM the backup (idempotent:
+  edit SKIP, re-run apply). A tintable texture without a `_blue` sibling gets `<name>_teamblue.png`; menu
+  `Tools/Items/Wire Team Tint Blue Materials` (Assets/Editor/ItemTeamTintWiring.cs, re-runnable) copies importer
+  settings, makes `_teamblue.mat` copies (incl. Resources/OldItemMaterials for the old-model mode) and points the
+  blue side of every MeshDynamicColor slot that still showed the red texture at them (runs 5 Dec: 143+82=225
+  textures, 140+173 new mats, 59+76 prefabs / 167+224 slots, 4 repointed). Old builds get the red/blue pair fix free
+  (same texture GUIDs); the 225 new teamblue textures/materials ship only in a new build. Weapons (Resources/Weapons)
+  NOT scanned. Borderline full-tint organics for Tho's eye (skulls, beards/hair, deer fur: hwn2021_death_stare,
+  skullmask, sept2014_unshaved_bear, sf14_hw2014_engi_gnome_beard, hwn2022_victorian_villainy,
+  short2014_engineer_nerd_hair, sf14_vampire_makeover, hwn2021_poopy_doe) - if wrong, add to SKIP and re-run both
+  applies + the menu. Checked at file level (mask region: white -> B8383B / 5885A2; prefab blue slots -> teamblue
+  mats -> teamblue bright textures); NOT seen in Play mode / on a phone.
+- **Old Soldier's chest medal** (5 Dec 2026, Tho: the ribbon was white): same TF2 run-time tint, but
+  medals.png / medals_blue.png (TextureCompled/player/soldier) have NO alpha mask (alpha 255 everywhere), so
+  `Tools/ItemTint/bake_medal_ribbon.py apply` selects the ribbon by COLOUR (near-white: min channel > ~170, channel
+  spread < ~50, soft ramp) and bakes Team Spirit red / blue; gold discs / grey background untouched. The prefab's
+  medals_red/blue.mat really point at **Assets/Art/BrightPort/ClassTextures/medals_bright.png /
+  medals_blue_bright.png** - the script bakes those too (originals in Tools/ItemTint/backup_medals, reads FROM the
+  backup). It writes through a python `write_png` that pads with a `paDd` chunk when Unity has the file
+  memory-mapped (the WriteMapped trick). Eye-checked in an editor render of the old Soldier (red ribbon); blue
+  checked at pixel level only; not seen in a match.
 
 ## Class emblems (2 Dec 2026)
 - Tho's round class emblems (red / blue per class) = `Assets/GUIComplete/class_icons/class_emblem_<class>_<red|blue>.png`

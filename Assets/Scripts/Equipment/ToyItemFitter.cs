@@ -13,6 +13,7 @@ using UnityEngine;
 /// class. The character itself is not changed.
 /// Needs readable meshes: the item meshes, the toy body and the old body renderers kept in the toy prefab.
 /// </summary>
+// v2: real-gap clamp against the fit scale's thickness inflation
 public static class ToyItemFitter
 {
     /// <summary>Points + normals with two lookups: a coarse nearest-point field (every cell of a padded grid stores
@@ -392,6 +393,8 @@ public static class ToyItemFitter
         var pos = new Vector3[n];
         var move = new Vector3[n];
         var rigid = new bool[n];
+        var maxGap = new float[n]; // the vertex's REAL gap to the body (descaled) + margin; -1 = unknown
+        for (int g = 0; g < n; g++) maxGap[g] = -1f;
         var onHead = HeadBones(bones, bindParents);
         for (int g = 0; g < n; g++)
         {
@@ -408,9 +411,34 @@ public static class ToyItemFitter
             if (o < 0) continue;
             Vector3 op = data.old.points[o], on = data.old.normals[o];
             move[g] = Project(data, op, on) - op;
+            // the per-bone fit scale (x1.6-4 on the torso) also stretched the item's DISTANCE to the body: a 3 cm
+            // coat on a x2.5-wide toy chest became 7.5 cm thick and the coats ballooned at the belly (Tho, 5 Dec
+            // 2026). Shrink the outward gap back to the item's own thickness: divide it by the fit's stretch along
+            // the surface normal (|M^-1 * on| = 1/stretch: the bind parts of M are rigid, only the fit scales).
+            float along = Vector3.Dot(pos[g] - op, on);
+            float inv = M[g].inverse.MultiplyVector(on).magnitude;
+            maxGap[g] = Mathf.Max(0f, along * inv) + margin;
+            if (along > 0f && inv < 0.95f) move[g] -= on * (along * (1f - inv));
         }
         Smooth(move, ok, neighbours, null, null, 8);
         for (int g = 0; g < n; g++) if (rigid[g]) move[g] = Vector3.zero;
+        // the smoothing bleeds the chest's big outward carries over the rest of a coat: nothing above ever pulls a
+        // vertex back IN, so coats sat far off the belly. Clamp every soft vertex to its own real gap: no farther
+        // from the toy surface than it sat from the old body (descaled), + margin. A drape (kilt, bag) keeps its
+        // own big gap; a vertex inside the body (gap 0 + margin ahead of it) is step 2's job and is left alone.
+        int clamped = 0; float maxPull = 0f, sumGap = 0f, sumD = 0f; int gapCount = 0;
+        for (int g = 0; g < n; g++)
+        {
+            if (!ok[g] || rigid[g] || maxGap[g] < 0f) continue;
+            Vector3 p = pos[g] + move[g];
+            int t = Nearest(data.toy, p, Refine * data.height);
+            if (t < 0) continue;
+            Vector3 tn = data.toy.normals[t];
+            float d = Vector3.Dot(p - data.toy.points[t], tn);
+            sumGap += maxGap[g]; sumD += d; gapCount++;
+            if (d > maxGap[g]) { move[g] -= tn * (d - maxGap[g]); clamped++; maxPull = Mathf.Max(maxPull, d - maxGap[g]); }
+        }
+        string clampReport = $", clamped {clamped} (max {maxPull / h:F3} h, mean gap {(gapCount > 0 ? sumGap / gapCount / h : 0):F3} h, mean d {(gapCount > 0 ? sumD / gapCount / h : 0):F3} h)";
 
         // 2. whatever is still inside the toy body (or closer than the margin) goes out along the toy surface normal;
         // only faces turned outwards: pushing the inside of a hat or a collar out as well put it in front of the outside
@@ -515,7 +543,7 @@ public static class ToyItemFitter
             maxMove = Mathf.Max(maxMove, move[g].magnitude);
             if (need[g] > 0f) { pushed++; maxPush = Mathf.Max(maxPush, need[g]); }
         }
-        LastReport = $"{mesh.name}: groups {n}, skinned {okCount}, max carry {maxMove / h:F3} h, pushed out {pushed} (max {maxPush / h:F3} h), head item grown x{grow:F2}";
+        LastReport = $"{mesh.name}: groups {n}, skinned {okCount}, max carry {maxMove / h:F3} h, pushed out {pushed} (max {maxPush / h:F3} h), head item grown x{grow:F2}{clampReport}";
         if (okCount == 0) return null;
 
         var outVerts = (Vector3[])verts.Clone();
