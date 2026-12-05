@@ -76,6 +76,16 @@
         [Space(10)]
         _BumpMap ("Bump Map", 2D) = "bump" {}
 
+        // Brawl Fortress (Dec 2026): the colour grade of FlatKit/Stylized Surface With Outline (BFGrade in
+        // DustyroomStylizedLighting.cginc), here for the old bosses (Hale, Yeti). Off (_BFGrade 0) = FlatKit as shipped.
+        [Space(25)]
+        [Toggle] _BFGrade("Brawl Colour Grade", Float) = 0
+        _BFSaturation("Grade Saturation", Range(0, 2)) = 1
+        _BFHueShift("Grade Warm -> Red (deg)", Range(-30, 30)) = 0
+        _BFCool("Grade Navy Darks", Range(0, 1)) = 0
+        _BFBrightness("Grade Brightness", Range(0, 2)) = 1
+        _BFGamma("Grade Gamma (< 1 lifts darks)", Range(0.5, 1.5)) = 1
+
         // Blending state
         [HideInInspector] _Surface("__surface", Float) = 0.0
         [HideInInspector] _Blend("__blend", Float) = 0.0
@@ -101,6 +111,7 @@
         CGPROGRAM
 
         // Doc: https://docs.unity3d.com/Manual/SL-SurfaceShaders.html
+        #define BF_GRADE
         #include "DustyroomStylizedLighting.cginc"
         #pragma surface surfObject DustyroomStylized vertex:vertObject fullforwardshadows
         #pragma target 3.0

@@ -289,7 +289,7 @@ float3 ReorientNormal(in float3 u, in float3 t, in float3 s)
 }
 
 #ifdef BF_GRADE
-// Brawl Fortress colour grade (only FlatKit/Stylized Surface With Outline defines BF_GRADE), on when the material's
+// Brawl Fortress colour grade (only FlatKit/Stylized Surface With Outline and Stylized Surface define BF_GRADE), on when the material's
 // _BFGrade is 1. In sRGB, measured on Tho's hand-edited Demoman texture (Dec 2026): warm hues (peak 35 deg, 0-80)
 // turned _BFHueShift deg towards red, saturation x _BFSaturation around the luma (keeps the brightness: an HSV
 // saturation darkened the colours), dark greyish parts (V < 0.32) tinted navy of the same luma by _BFCool; then

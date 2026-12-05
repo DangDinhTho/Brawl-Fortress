@@ -294,7 +294,15 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   at the seams). Rejected first try: saturation 1.25 + gamma 0.85 + x1.04 + lighter `_ColorDim` = "chói và ám vàng";
   `_ColorDim` is back to each material's own value. Re-tune: `python Tools/CharArt/old_char_grade.py apply` (values at
   the top; `preview <png>` writes texture before / after, mirror of the shader: Tools/CharArt/old_char_grade_preview.png).
-  Not changed: old bosses, MvM robots. Not yet seen in Unity renders / on a phone; mobile compile not checked.
+  Also on (same values, own `_ColorDim` kept; Tho, 5 Dec 2026): old bosses Hale / Yeti (Art/BrightPort/Boss; moved from
+  `FlatKit/Stylized Surface` to the Outline shader for a black 1.2 outline like the classes, Tho; eyeballs / tongue
+  width 0; `Stylized Surface` also `#define BF_GRADE` with the same properties), MvM robots (Resources/Characters/Robot), zombies
+  (Resources/Characters/Zombies) and the MvM tank (Models/train/tank*.mat + Models/Flag/tankbody2.mat, which the
+  Payload cart shares: the cart changes too), Engineer buildings (Resources/Buildables: sentry 1-3, dispenser,
+  teleporters, toolbox; 14 materials, already black 1.2 outlines; they are the same in old and toy mode, so the toy mode
+  gets the grade on them too). Robot textures are darker than the classes' (no BrightPort pass); the
+  grade barely brightens them. Toy bosses (ToyCharacter shader) unchanged. Seen by Tho in Unity (classes, ok); the
+  bosses / robots / zombies / tank not yet; mobile compile not checked.
 
 ## Toy characters are final (29 Nov 2026)
 - Tho signed off the 9 toy (chibi) characters. `ToyCharacters.LoadTps(class)` (Home, players, bots) now returns the toy

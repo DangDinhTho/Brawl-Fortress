@@ -17,6 +17,36 @@ OUTLINE = "f7e38193b7f064d7380403618fd8b69e"   # FlatKit/Stylized Surface With O
 SAT, HUE, COOL, BRIGHT, GAMMA = 1.25, 4, 0.35, 1.03, 0.95   # 5 Dec: 1.3 / 12 / 0.6 / 1 / 1 (HSV sat) = "hơi tối, ám đỏ"
 NO_GRADE = {"demoman_red_flat.mat", "demoman_head_red_flat.mat"}
 OLD_DIM = "{r: 0.48, g: 0.5, b: 0.62, a: 1}"
+SURFACE = "bee44b4a58655ee4cbff107302a3e131"   # FlatKit/Stylized Surface (old bosses), BF_GRADE too since 5 Dec 2026
+# Tho, 5 Dec 2026: "sửa cả màu hale, yeti boss, robot, tank, zombie". Prefabs whose materials (nested prefabs too) get the
+# grade, plus the MvM tank's materials (scene objects of the MvM maps). Models/Flag/tankbody2.mat is shared with the
+# Payload cart, which changes with it. None of the others is used by anything else (checked 5 Dec 2026).
+OTHER_PREFABS = ["Resources/Characters/Boss/Boss_Hale.prefab", "Resources/Characters/Boss/Boss_Yeti.prefab"] + \
+    ["Resources/Characters/Robot/bot_%s.prefab" % c for c in ("demoman", "engineer", "heavy", "pyro", "scout", "sniper", "soldier", "spy")] + \
+    ["Resources/Characters/Zombies/zombie_%s.prefab" % c for c in ("demoman", "engineer", "heavy", "medic", "pyro", "scout", "sniper", "soldier", "spy")] + \
+    ["Resources/Buildables/%s.prefab" % b for b in ("Sentry", "Dispenser", "TeleporterEnter", "TeleporterExit")]   # Engineer buildings (old AND toy mode: not swapped per model)
+TANK_MATS = ["Models/train/tankbody1.mat", "Models/train/tankbody2.mat", "Models/train/tankbody1_damage1.mat",
+             "Models/train/tank_tracks.mat", "Models/train/tank_eye.mat", "Models/Flag/tankbody2.mat"]
+
+
+def other_materials():
+    gp = {}
+    for d, _, fs in os.walk(ROOT):
+        for f in fs:
+            if f.endswith((".mat.meta", ".prefab.meta")):
+                m = re.search(r"^guid: ([0-9a-f]{32})", open(os.path.join(d, f), encoding="utf-8", errors="ignore").read(), re.M)
+                if m: gp[m.group(1)] = os.path.join(d, f[:-5]).replace("\\", "/")
+    mats, seen = set(), set()
+
+    def visit(p):
+        if p in seen: return
+        seen.add(p)
+        for g in set(re.findall(r"guid: ([0-9a-f]{32})", open(p, encoding="utf-8", errors="ignore").read())):
+            q = gp.get(g)
+            if q and q.endswith(".mat"): mats.add(q)
+            elif q and q.endswith(".prefab"): visit(q)
+    for p in OTHER_PREFABS: visit(ROOT + "/" + p)
+    return mats | set(ROOT + "/" + m for m in TANK_MATS)
 
 
 def grade(c, sat=SAT, hue=HUE, cool=COOL, bright=BRIGHT, gamma=GAMMA):
@@ -104,11 +134,13 @@ def main():
         for g in re.findall(r"guid: ([0-9a-f]{32}), type: 2", txt):
             if g in guid_path: body.add(guid_path[g])
     items = set(p.replace("\\", "/") for p in glob.glob(ROOT + "/Resources/OldItemMaterials/*.mat"))
+    others = other_materials()   # old bosses, MvM robots, zombies, MvM tank (their _ColorDim is left alone)
     done, failed = 0, []
-    for p in sorted(body | items):
+    for p in sorted(body | items | others):
         raw = open(p, "rb").read(); crlf = b"\r\n" in raw
         t = raw.decode("utf-8").replace("\r\n", "\n")
-        if OUTLINE not in t.split("m_Shader:", 1)[1].split("\n", 1)[0]: continue
+        shader = t.split("m_Shader:", 1)[1].split("\n", 1)[0]
+        if OUTLINE not in shader and SURFACE not in shader: continue
         done += 1
         if not apply: continue
         on = 0 if os.path.basename(p) in NO_GRADE else 1
@@ -116,7 +148,8 @@ def main():
         for k, v in (("_BFGrade", on), ("_BFSaturation", SAT), ("_BFHueShift", HUE), ("_BFCool", COOL),
                      ("_BFBrightness", BRIGHT), ("_BFGamma", GAMMA)):
             t = set_prop(t, "m_Floats", k, v, "m_Colors")
-        t = set_prop(t, "m_Colors", "_ColorDim", head_dim(p) if p in body else OLD_DIM, None)
+        if p not in others:
+            t = set_prop(t, "m_Colors", "_ColorDim", head_dim(p) if p in body else OLD_DIM, None)
         if crlf: t = t.replace("\n", "\r\n")
         data = t.encode("utf-8")
         if data == raw: continue
