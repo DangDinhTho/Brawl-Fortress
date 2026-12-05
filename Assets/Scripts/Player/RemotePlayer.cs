@@ -67,6 +67,9 @@ public class RemotePlayer : MonoBehaviour
     }
 
 
+    /// <summary>A toy (chibi) model: items keep the toy shader; on an old model they get OldItemMaterials.</summary>
+    public bool IsToy => GetComponent<ToyProportions>() != null;
+
     public void Init(TF2Player _player)
     {
         this.player = _player;
@@ -76,6 +79,7 @@ public class RemotePlayer : MonoBehaviour
         {
             if (weaponId.Value == WeaponId.None) continue;
             Weapon wp = Instantiate(Resources.Load<GameObject>($"Weapons/{weaponId.Value}"), remoteWeaponContainer).GetComponent<Weapon>();
+            if (!IsToy) OldItemMaterials.Apply(wp.gameObject); // pre-toy FlatKit look on an old model
             wp.transform.localPosition = Vector3.zero;
             wp.InitData(player, remoteBone, true);
             SetWeapon(wp);
@@ -224,6 +228,7 @@ public class RemotePlayer : MonoBehaviour
             GameObject itemPref = Resources.Load<GameObject>($"WorkShop/Items/{itemId}");
             if (itemPref == null) return;
             item = Instantiate(itemPref, remoteWeaponContainer);
+            if (!IsToy) OldItemMaterials.Apply(item); // pre-toy FlatKit look on an old model
             item.transform.localPosition = Vector3.zero;
             item.transform.localRotation = Quaternion.Euler(0, 0, 0);
            // item.transform.localScale = Vector3.one * bodyScale;

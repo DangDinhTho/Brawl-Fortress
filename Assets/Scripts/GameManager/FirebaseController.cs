@@ -180,6 +180,17 @@ public class FirebaseController : MonoBehaviour
         return value.Source != ValueSource.StaticValue;
     }
 
+    /// <summary>True when the key is set in the Remote Config console (or cached from a past fetch) and reads as a bool.</summary>
+    public bool TryGetRemoteBool(string key, out bool value)
+    {
+        value = false;
+        if (!TryGetRemote(key, out var v) || v.Source != ValueSource.RemoteValue) return false;
+        string s = (v.StringValue ?? "").Trim().ToLowerInvariant();
+        if (s == "true" || s == "1") { value = true; return true; }
+        if (s == "false" || s == "0") { value = false; return true; }
+        return false;
+    }
+
     public bool GetRemoteBool(string key, bool fallback = false) => TryGetRemote(key, out var v) ? v.BooleanValue : fallback;
     public long GetRemoteLong(string key, long fallback = 0) => TryGetRemote(key, out var v) ? v.LongValue : fallback;
     public double GetRemoteDouble(string key, double fallback = 0) => TryGetRemote(key, out var v) ? v.DoubleValue : fallback;

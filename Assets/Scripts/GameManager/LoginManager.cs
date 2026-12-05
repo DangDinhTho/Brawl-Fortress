@@ -744,6 +744,8 @@ public class LoginManager : MonoBehaviour
         ReadInt(data, "event_pack_every_matches", ref EventPack.everyMatches);
         ReadBool(data, "show_banner", ref ConfigManager.showBanner);
         ReadBool(data, "multiplay", ref ConfigManager.multiplay);
+        // old / new (toy) character models (ToyCharacters): only when the key is there, else Firebase decides
+        ConfigManager.newCharacterModel = data.TryGetValue(ToyCharacters.RemoteKey, out var ncm) && bool.TryParse(ncm.Trim(), out var ncmv) ? ncmv : (bool?)null;
         ReadBool(data, "show_inter_back_home", ref ConfigManager.showInterBackHome);
         ReadBool(data, "show_inter_die", ref ConfigManager.showInterDie);
         ReadBool(data, "show_mrec_scoreboard", ref ConfigManager.showMrecScoreboard);

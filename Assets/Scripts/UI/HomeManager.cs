@@ -39,6 +39,21 @@ public class HomeManager : MonoBehaviour
     private void Awake()
     {
         instance = this;
+        FirebaseController.OnRemoteConfigUpdated += OnRemoteConfigUpdated;
+    }
+
+    private void OnDestroy()
+    {
+        FirebaseController.OnRemoteConfigUpdated -= OnRemoteConfigUpdated;
+    }
+
+    /// <summary>A Firebase value that comes in after Home made its character can switch old / new models
+    /// (ToyCharacters, key new_character_model): rebuild the character when it does.</summary>
+    void OnRemoteConfigUpdated()
+    {
+        if (remotePlayer == null || !ToyCharacters.Latched) return;
+        if (ToyCharacters.Resolve() == ToyCharacters.UseToy) return;
+        CreateCharacter();
     }
     
     
@@ -180,6 +195,7 @@ public class HomeManager : MonoBehaviour
     public void CreateCharacter()
     {
         if (remotePlayer != null) Destroy(remotePlayer.gameObject);
+        ToyCharacters.Unlatch(); // Home: re-read old / new models from the remote config (latched again for the match)
         remotePlayer = Instantiate(ToyCharacters.LoadTps(characterPref.tF2Class), characterContainer).GetComponent<RemotePlayer>();
         var toyProportions = remotePlayer.GetComponent<ToyProportions>();
         if (toyProportions != null) { toyProportions.showcase = true; toyProportions.ApplyDetail(); } // shown close up in the menu: blinking, the detailed mesh (and the one-handed pose when ToyProportions.showcasePose is on)

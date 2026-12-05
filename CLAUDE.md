@@ -265,6 +265,23 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   - Tested in Play mode (solo, Soldier): auto-aimed rocket turned 90 deg onto the bot, shovel held = 8 swings tracking the
     bot until it died, cancel / manual aim / rim tap behave as above. Not yet tried on a phone.
 
+## Old / new character models: remote switch (5 Dec 2026)
+- Key `new_character_model` (bool, default **false = OLD models**): PlayFab Title Data first; when Title Data has no such
+  key (or it is not true / false), Firebase Remote Config's key of the same name (only a value from the console counts,
+  "true"/"false"/"1"/"0"); else old. `ConfigManager.newCharacterModel` (bool?, read in LoginManager),
+  `FirebaseController.TryGetRemoteBool`, `ToyCharacters.Resolve / UseToy`. The choice is LATCHED at the first character
+  made so a whole match uses one model; `HomeManager.CreateCharacter` unlatches it, and Home rebuilds its character when
+  a late Firebase value (`OnRemoteConfigUpdated`) changes it. Logs `[ToyCharacters] old|new (toy) character models (source)`.
+- Old model -> workshop items and weapons get their pre-toy FlatKit materials back: `OldItemMaterials.Apply` (called by
+  `RemotePlayer.Init` for weapons and `RemotePlayer.Equipt` for items when the character has no ToyProportions) swaps
+  every material on the toy shader for `Resources/OldItemMaterials/<same name>.mat` (998 files = the .mat files of commit
+  e287ff512^, the toy conversion also overwrote _Color / _ColorDim / outline values, so the shader alone could not be
+  switched back; loaded one by one, cached; MeshDynamicColor team lists too). Toy fitting (ToyItemFitter, itemFit) and
+  weapon toy scale already only run on toy characters. An item material made AFTER the conversion has no old copy and
+  stays toy-shaded. With old models ToyCharacterSet is never loaded (it references all toy prefabs).
+- Editor: `Tools/Characters/Use Old Characters In Play Mode` / `Use New Characters In Play Mode` force one side (both off
+  = the remote value). Compiled; NOT yet seen in Play mode (MCP was on Fish Sort) nor on a phone.
+
 ## Toy characters are final (29 Nov 2026)
 - Tho signed off the 9 toy (chibi) characters. `ToyCharacters.LoadTps(class)` (Home, players, bots) now returns the toy
   prefab from `Resources/ToyCharacterSet.asset` (`ToyCharacterSet`: class -> `Assets/Art/Characters/ToyDemo/TPS_<Class>_Toy.prefab`)

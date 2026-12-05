@@ -31,15 +31,34 @@ public static class ToyCharacterBuilder
             "TPS_Heavy_Toy", new[] { "ToyHands" }));
     }
 
-    // The toy characters are final (29 Nov 2026): the game always loads them through Resources/ToyCharacterSet. This
-    // switch shows the OLD characters in the editor's Play mode, for comparison only; builds never use it.
+    // Old / new (toy) models are a remote switch since 5 Dec 2026 (ToyCharacters, key new_character_model, default old).
+    // These editor-only switches force one side in Play mode (both off = the remote value); builds never use them.
     const string SwitchMenu = "Tools/Characters/Use Old Characters In Play Mode";
+    const string NewSwitchMenu = "Tools/Characters/Use New Characters In Play Mode";
 
     [MenuItem(SwitchMenu)]
-    static void ToggleSwitch() { EditorPrefs.SetBool(ToyCharacters.OldCharactersSwitch, !EditorPrefs.GetBool(ToyCharacters.OldCharactersSwitch, false)); }
+    static void ToggleSwitch()
+    {
+        bool on = !EditorPrefs.GetBool(ToyCharacters.OldCharactersSwitch, false);
+        EditorPrefs.SetBool(ToyCharacters.OldCharactersSwitch, on);
+        if (on) EditorPrefs.SetBool(ToyCharacters.NewCharactersSwitch, false);
+        ToyCharacters.Unlatch();
+    }
 
     [MenuItem(SwitchMenu, true)]
     static bool ToggleSwitchValidate() { Menu.SetChecked(SwitchMenu, EditorPrefs.GetBool(ToyCharacters.OldCharactersSwitch, false)); return true; }
+
+    [MenuItem(NewSwitchMenu)]
+    static void ToggleNewSwitch()
+    {
+        bool on = !EditorPrefs.GetBool(ToyCharacters.NewCharactersSwitch, false);
+        EditorPrefs.SetBool(ToyCharacters.NewCharactersSwitch, on);
+        if (on) EditorPrefs.SetBool(ToyCharacters.OldCharactersSwitch, false);
+        ToyCharacters.Unlatch();
+    }
+
+    [MenuItem(NewSwitchMenu, true)]
+    static bool ToggleNewSwitchValidate() { Menu.SetChecked(NewSwitchMenu, EditorPrefs.GetBool(ToyCharacters.NewCharactersSwitch, false)); return true; }
 
     public const string ToyCharacterSetPath = "Assets/Resources/ToyCharacterSet.asset";
 

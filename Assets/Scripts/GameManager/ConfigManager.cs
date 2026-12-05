@@ -23,6 +23,9 @@ public class ConfigManager
     /// clump is torn (rocket 80-100 per shot in Nov 2026: 250 = 3 rockets). Title Data key "bush_hp" (a number, e.g. 300);
     /// missing, malformed or not above 0 keeps 250.</summary>
     public static float bushHp = 250f;
+    /// <summary>Title Data "new_character_model" (true = new toy models, false = old models); null = the key is missing,
+    /// then Firebase Remote Config's key of the same name decides, else old (ToyCharacters.Resolve).</summary>
+    public static bool? newCharacterModel;
     /// <summary>Health of the Mann vs Machine tank (wave 2, TankBomb.tankHealth) for a 120 s ride to the bomb hole;
     /// each map scales it by its own ride time (TankBomb.ApplyConfigHealth, x0.5..2). Title Data key "mvm_tank_hp" (a
     /// number, e.g. 24000); missing, malformed or not above 0 keeps 20000 (Dec 2026: the scenes' 30000 on every map,
