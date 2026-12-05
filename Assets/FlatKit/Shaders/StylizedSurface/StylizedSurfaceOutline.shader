@@ -85,6 +85,18 @@
         _OutlineWidth("Outline Width", Float) = 0.01
         _OutlineDepthOffset("Outline Depth Offset", Range(0, 1)) = 0.0
 
+        // Brawl Fortress (Dec 2026): colour grade of the texture like Tho's hand-edited Demoman, per material (old class
+        // bodies and their items), in sRGB: warm hues turned towards red, saturation, dark greyish parts tinted navy.
+        // Off (_BFGrade 0) = FlatKit as shipped. A uniform branch, not a keyword: a keyword doubled this surface
+        // shader's variants and the import hung for minutes.
+        [Space(25)]
+        [Toggle] _BFGrade("Brawl Colour Grade", Float) = 0
+        _BFSaturation("Grade Saturation", Range(0, 2)) = 1
+        _BFHueShift("Grade Warm -> Red (deg)", Range(-30, 30)) = 0
+        _BFCool("Grade Navy Darks", Range(0, 1)) = 0
+        _BFBrightness("Grade Brightness", Range(0, 2)) = 1
+        _BFGamma("Grade Gamma (< 1 lifts darks)", Range(0.5, 1.5)) = 1
+
         // Blending state
         [HideInInspector] _Surface("__surface", Float) = 0.0
         [HideInInspector] _Blend("__blend", Float) = 0.0
@@ -112,6 +124,7 @@
         Stencil { Ref 64 WriteMask 64 Comp Always Pass Replace }
 
         CGPROGRAM
+        #define BF_GRADE
         #include "DustyroomStylizedLighting.cginc"
         // Doc: https://docs.unity3d.com/Manual/SL-SurfaceShaders.html
         #pragma surface surfObject DustyroomStylized vertex:vertObject fullforwardshadows

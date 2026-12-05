@@ -288,6 +288,52 @@ float3 ReorientNormal(in float3 u, in float3 t, in float3 s)
     return u * (q.w * q.w - dot(q.xyz, q.xyz)) + 2 * q.xyz * dot(q.xyz, u) + 2 * q.w * cross(q.xyz, u);
 }
 
+#ifdef BF_GRADE
+// Brawl Fortress colour grade (only FlatKit/Stylized Surface With Outline defines BF_GRADE), on when the material's
+// _BFGrade is 1. In sRGB, measured on Tho's hand-edited Demoman texture (Dec 2026): warm hues (peak 35 deg, 0-80)
+// turned _BFHueShift deg towards red, saturation x _BFSaturation around the luma (keeps the brightness: an HSV
+// saturation darkened the colours), dark greyish parts (V < 0.32) tinted navy of the same luma by _BFCool; then
+// gamma / brightness (1 = off). Mirror of Tools/CharArt/old_char_grade.py grade().
+half _BFGrade;
+half _BFSaturation;
+half _BFHueShift;
+half _BFCool;
+half _BFBrightness;
+half _BFGamma;
+inline float3 BFRgbToHsv(float3 c) {
+    float4 K = float4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    float4 p = lerp(float4(c.bg, K.wz), float4(c.gb, K.xy), step(c.b, c.g));
+    float4 q = lerp(float4(p.xyw, c.r), float4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    return float3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-6)), d / (q.x + 1e-6), q.x);
+}
+inline float3 BFHsvToRgb(float3 c) {
+    float3 p = abs(frac(c.xxx + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+    return c.z * lerp(float3(1, 1, 1), saturate(p - 1.0), c.y);
+}
+inline half3 BFGrade(half3 col) {
+    float3 c = col;
+    #ifndef UNITY_COLORSPACE_GAMMA
+        c = LinearToGammaSpace(c);
+    #endif
+    c = pow(max(c, 0), _BFGamma);
+    float3 h = BFRgbToHsv(c);
+    float hd = h.x * 360.0;
+    float w = saturate(1.0 - abs(hd - 35.0) / 45.0);
+    h.x = frac((hd - _BFHueShift * w) / 360.0 + 1.0);
+    c = BFHsvToRgb(h);
+    float l = dot(c, float3(0.299, 0.587, 0.114));
+    c = max(l + (c - l) * _BFSaturation, 0);
+    float wd = (1.0 - smoothstep(0.08, 0.32, h.z)) * (1.0 - saturate(h.y * _BFSaturation)) * _BFCool;
+    c = lerp(c, l * float3(0.72, 0.9, 2.2), wd);
+    c = saturate(c * _BFBrightness);
+    #ifndef UNITY_COLORSPACE_GAMMA
+        c = GammaToLinearSpace(c);
+    #endif
+    return c;
+}
+#endif
+
 void surfObject(InputObject IN, inout SurfaceOutputDustyroom o) {
     #if !defined(TERRAIN_STANDARD_SHADER)
         half3 mapNormal = UnpackNormal(tex2D(_BumpMap, IN.uv_BumpMap));
@@ -308,7 +354,11 @@ void surfObject(InputObject IN, inout SurfaceOutputDustyroom o) {
             c += lerp(half4(0.0, 0.0, 0.0, 0.0), tex2D(_MainTex, IN.uv_MainTex), _TextureImpact);
         #else  // _TEXTUREBLENDINGMODE_MULTIPLY
             // This is the default blending mode for compatibility with the v.1 of the asset.
-            c *= lerp(half4(1.0, 1.0, 1.0, 1.0), tex2D(_MainTex, IN.uv_MainTex), _TextureImpact);
+            half4 bfTex = tex2D(_MainTex, IN.uv_MainTex);
+            #ifdef BF_GRADE
+                UNITY_BRANCH if (_BFGrade > 0.5) bfTex.rgb = BFGrade(bfTex.rgb);
+            #endif
+            c *= lerp(half4(1.0, 1.0, 1.0, 1.0), bfTex, _TextureImpact);
         #endif
     }
 

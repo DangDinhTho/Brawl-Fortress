@@ -281,6 +281,20 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   stays toy-shaded. With old models ToyCharacterSet is never loaded (it references all toy prefabs).
 - Editor: `Tools/Characters/Use Old Characters In Play Mode` / `Use New Characters In Play Mode` force one side (both off
   = the remote value). Compiled; NOT yet seen in Play mode (MCP was on Fish Sort) nor on a phone.
+- **Old characters' colours like Tho's Demoman** (5 Dec 2026): `FlatKit/Stylized Surface With Outline` has an opt-in
+  texture grade, `_BFGrade` 1 (toggle "Brawl Colour Grade"; a uniform branch, NOT a keyword: a keyword doubled the
+  surface shader's variants and the import took > 15 min), `BFGrade` in DustyroomStylizedLighting.cginc (keep it if FlatKit
+  is updated; only the Outline shader `#define BF_GRADE`). In sRGB: warm hues (peak 35 deg, 0-80) turned `_BFHueShift`
+  4 deg towards red, saturation x `_BFSaturation` 1.25 AROUND THE LUMA (an HSV saturation kept V and darkened every
+  colour), dark greyish parts tinted navy of the same luma by `_BFCool` 0.35, then `_BFGamma` 0.95 / `_BFBrightness`
+  1.03. Second try 12 deg / HSV 1.3 / navy 0.6 / no brightening = "hơi tối và bị ám đỏ quá". Values measured on Tho's hand-edited red Demoman textures
+  (TextureCompled/player/demo/"demoman_red 1.png", "demoman_head 1.png" vs the originals): warm hues -10..-16 deg (no
+  yellow), S x1.5-2, hair / beard brown -> navy. On for the 9 classes' body materials (Assets/Models/Classes) except
+  the red Demoman body / head (his textures = the target) AND Resources/OldItemMaterials (items keep matching the body
+  at the seams). Rejected first try: saturation 1.25 + gamma 0.85 + x1.04 + lighter `_ColorDim` = "chói và ám vàng";
+  `_ColorDim` is back to each material's own value. Re-tune: `python Tools/CharArt/old_char_grade.py apply` (values at
+  the top; `preview <png>` writes texture before / after, mirror of the shader: Tools/CharArt/old_char_grade_preview.png).
+  Not changed: old bosses, MvM robots. Not yet seen in Unity renders / on a phone; mobile compile not checked.
 
 ## Toy characters are final (29 Nov 2026)
 - Tho signed off the 9 toy (chibi) characters. `ToyCharacters.LoadTps(class)` (Home, players, bots) now returns the toy
