@@ -10,8 +10,8 @@ using UnityEngine;
 /// the match runs.
 /// Sync: no network message. Every client runs the same logic from the synced positions: the doors and the ground
 /// ring look the same everywhere; each client applies the buffs to the characters it owns (photonView.IsMine), like
-/// WaterHole / Sanctuary. The local player's channel progress is drawn as the white arc of his FootRing
-/// (FootRing.ResupplyProgress) and as the fill of the locker's team-coloured ground ring.
+/// WaterHole / Sanctuary. The local player's channel progress is drawn as the green arc of his FootRing
+/// (FootRing.ResupplyProgress) and as a green arc on the locker's team-coloured ground ring.
 /// Placed into map scenes by Tools/Maps/Resupply Lockers (ResupplyLockerPlacer assigns team, sounds, collider).
 /// </summary>
 public class ResupplyLocker : MonoBehaviour
@@ -32,19 +32,20 @@ public class ResupplyLocker : MonoBehaviour
     public static float ClosePitch = 0.8f;
 
     static readonly List<ResupplyLocker> all = new List<ResupplyLocker>();
-    static readonly int FillId = Shader.PropertyToID("_Fill"), AlphaId = Shader.PropertyToID("_Alpha"), PulseId = Shader.PropertyToID("_Pulse");
     static readonly int ColorId = Shader.PropertyToID("_Color"), ColorDimId = Shader.PropertyToID("_ColorDim");
-    // FootRing-shader properties of the inner fill quad
+    // FootRing-shader properties of the ground ring quad
     static readonly int FillAlphaId = Shader.PropertyToID("_FillAlpha"), CenterFillId = Shader.PropertyToID("_CenterFill"),
         FalloffId = Shader.PropertyToID("_Falloff"), RimAlphaId = Shader.PropertyToID("_RimAlpha"),
-        RingRId = Shader.PropertyToID("_RingR"), ProgressId = Shader.PropertyToID("_Progress"),
-        DashedId = Shader.PropertyToID("_Dashed"), GlowId = Shader.PropertyToID("_Glow"),
-        GlowColorId = Shader.PropertyToID("_GlowColor");
+        RingRId = Shader.PropertyToID("_RingR"), WidthId = Shader.PropertyToID("_Width"),
+        ProgressId = Shader.PropertyToID("_Progress"), ArcColorId = Shader.PropertyToID("_ArcColor"),
+        ArcWidthId = Shader.PropertyToID("_ArcWidth"), DashedId = Shader.PropertyToID("_Dashed"),
+        GlowId = Shader.PropertyToID("_Glow"), GlowColorId = Shader.PropertyToID("_GlowColor");
+    /// <summary>Rim / channel-arc width of the ground ring, in world metres (a character FootRing rim is 0.05).</summary>
+    public static float RimWidth = 0.09f, ArcWorldWidth = 0.2f;
 
     Animator animator;
     AudioSource audioSrc;
-    MeshRenderer ring;
-    MeshRenderer fill;   // translucent team disc inside the ring, FootRing style
+    MeshRenderer ring;   // one FootRing-shader quad: translucent team disc + light rim + channel arc
     MaterialPropertyBlock mpb;
     bool open;
     float openSince;
@@ -62,49 +63,52 @@ public class ResupplyLocker : MonoBehaviour
         audioSrc = GetComponent<AudioSource>();
         mpb = new MaterialPropertyBlock();
 
-        // ground ring + soft disc in WORLD units (the placer scales the prefab instance)
+        // Ground ring in WORLD units (the placer scales the prefab instance), one FootRing-shader quad:
+        // translucent team disc + light rim + channel arc. Anchored at the locker BODY'S visual base (renderer
+        // bounds), not ground-snapped: the old down-ray skipped the Wall layer, which many generated floors are
+        // on, and its y-0 fallback sank the ring metres underground on maps whose floor is not at y 0 (Tho,
+        // 5 Dec 2026). The shader's depth pull + stencil (like a character's FootRing) keep it drawn on top of
+        // the ground without ever painting over the locker body.
         float s = Mathf.Max(transform.lossyScale.x, 0.01f);
         var holder = new GameObject("RingRoot").transform;
         holder.SetParent(transform, false);
         holder.localScale = Vector3.one / s;
-        // the locker root is lifted off the ground (placer LockerLift): the ring goes on the floor below it
         Vector3 p = transform.position;
-        float groundY = 0f;
-        if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hitG, 4f,
-                            ~LayerMask.GetMask("Wall", "VitualWall"), QueryTriggerInteraction.Ignore))
-            groundY = hitG.point.y;
-        holder.position = new Vector3(p.x, groundY, p.z);
+        float baseY = p.y;
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            if (r.enabled && !r.gameObject.name.StartsWith("Locker"))
+                baseY = Mathf.Min(baseY, r.bounds.min.y);
+        holder.position = new Vector3(p.x, baseY + FootRing.HeightOffset, p.z);
         Color c = TeamColor;
-        ring = MechMesh.Child(holder, "LockerRing", MechMesh.Ring(range - 0.13f, range, c), MechMesh.Decal, 0.03f);
-        // translucent team fill inside the ring, drawn exactly like a character's FootRing (Tho, 5 Dec 2026:
-        // not just a line; the earlier MechDecal soft disc at alpha 0.16 read as nothing)
         if (FootRing.SharedMaterial != null)
         {
-            var go = new GameObject("LockerFill");
+            var go = new GameObject("LockerRing");
             go.layer = gameObject.layer;
             go.transform.SetParent(holder, false);
             float halfQ = range / FootRing.RingUv;   // quad half-size so the circle edge sits at range
-            go.transform.localPosition = new Vector3(0f, 0.02f, 0f);
             go.transform.localScale = new Vector3(halfQ * 2f, 1f, halfQ * 2f);
             go.AddComponent<MeshFilter>().sharedMesh = FootRing.SharedQuad;
-            fill = go.AddComponent<MeshRenderer>();
-            fill.sharedMaterial = FootRing.SharedMaterial;
-            fill.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            fill.receiveShadows = false;
-            fill.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            fill.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            ring = go.AddComponent<MeshRenderer>();
+            ring.sharedMaterial = FootRing.SharedMaterial;
+            ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            ring.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             var fb = new MaterialPropertyBlock();
             fb.SetColor(ColorId, c);
             fb.SetFloat(FillAlphaId, FootRing.FillAlpha);
             fb.SetFloat(CenterFillId, FootRing.CenterFill);
             fb.SetFloat(FalloffId, FootRing.Falloff);
-            fb.SetFloat(RimAlphaId, 0f);              // the MechDecal ring above is the rim (it fills with progress)
+            fb.SetFloat(RimAlphaId, 0.92f);
             fb.SetFloat(RingRId, FootRing.RingUv);
-            fb.SetFloat(ProgressId, -1f);
+            fb.SetFloat(WidthId, RimWidth / halfQ);
+            fb.SetFloat(ProgressId, -1f);             // the local player's channel at THIS locker, -1 = off
+            fb.SetColor(ArcColorId, FootRing.ResupplyColor);
+            fb.SetFloat(ArcWidthId, ArcWorldWidth / halfQ);
             fb.SetFloat(DashedId, 0f);
             fb.SetFloat(GlowId, 0f);
-            fb.SetColor(GlowColorId, c);
-            fill.SetPropertyBlock(fb);
+            fb.SetColor(GlowColorId, Color.Lerp(c, Color.white, 0.35f));
+            ring.SetPropertyBlock(fb);
         }
 
         TintBody();
@@ -301,27 +305,21 @@ public class ResupplyLocker : MonoBehaviour
             mainProgress = best;
         }
 
-        // ground ring: fill = the local player's progress at THIS locker, pulse while the doors are open,
-        // and a short bright fast-pulsing flash right after a finished resupply (fxUntil)
+        // ground ring: the channel arc = the local player's progress at THIS locker, the rim breathes while
+        // the doors are open, and the whole ring glows briefly right after a finished resupply (fxUntil)
         if (ring != null)
         {
-            float fillT = 1f;
+            float prog = -1f;
             var viewer = ArenaManager.Instance != null ? ArenaManager.Instance.mainPlayer : null;
             if (viewer != null && viewer.photonView != null && viewer.team == team &&
                 channel.TryGetValue(viewer.photonView.ViewID, out float vt) && InRange(viewer))
-                fillT = Mathf.Clamp01(vt / requireSeconds);
+                prog = Mathf.Clamp01(vt / requireSeconds);
             bool flash = Time.time < fxUntil;
             ring.GetPropertyBlock(mpb);
-            mpb.SetFloat(FillId, flash ? 1f : fillT);
-            mpb.SetFloat(AlphaId, flash ? 1.6f : open ? 1f : 0.75f);
-            mpb.SetFloat(PulseId, flash ? 9f : open ? 3f : 0f);
+            mpb.SetFloat(ProgressId, flash ? -1f : prog);
+            mpb.SetFloat(GlowId, flash ? 1f : 0f);
+            mpb.SetFloat(RimAlphaId, flash ? 1f : open ? 0.8f + 0.2f * Mathf.Sin(Time.time * 7f) : 0.92f);
             ring.SetPropertyBlock(mpb);
-            if (fill != null)   // the inner disc glows up briefly after a finished resupply
-            {
-                fill.GetPropertyBlock(mpb);
-                mpb.SetFloat(GlowId, flash ? 1f : 0f);
-                fill.SetPropertyBlock(mpb);
-            }
         }
     }
 

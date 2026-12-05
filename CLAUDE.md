@@ -263,16 +263,21 @@ to Home (room dropped), so test from the normal Home flow)
   (`UISpyHUD.BuffWatch(1)` / bot `InvisWatch.Buff(1)`). Players + bots only (`MapMechanics.Characters`), only while the
   match runs, each client buffs the characters it owns (like WaterHole) - no network message, the doors follow the
   synced positions on every client. Channel FX: team motes, finish burst at the character AND at the locker doors +
-  `wrench_hit_build_success1` sound, the locker's ground ring flashes bright and fast-pulses 0.9 s (`fxUntil`); the
+  `wrench_hit_build_success1` sound, the locker's ground ring flashes (glow, 0.9 s, `fxUntil`); the
   local player's progress = thick GREEN arc on his FootRing (`FootRing.ResupplyProgress` -1 when none, `ResupplyColor`
   0.35/1/0.5 - Tho asked gold changed to green -, width x`ResupplyArcScale` 3 via the shader's own `_ArcWidth` +
-  bright tip + green glow; Tho: the thin white reload arc was ugly) and the fill of the locker's team-coloured ground ring (MechMesh ring on the FLOOR under the lifted
-  root: RingRoot is ground-snapped by a down-ray that skips Wall/VitualWall - NOTE SunTemple's SandFloor IS on the
-  Wall layer, so that ray misses it and the ring sits at the y-0 fallback, right on the flat floor; inside the ring
-  a translucent team disc exactly like a character's FootRing ("LockerFill": `FootRing.SharedQuad` + `SharedMaterial`,
-  FillAlpha/CenterFill/Falloff from FootRing, `_RimAlpha` 0 since the MechDecal ring is the rim; it glows during the
-  finish flash. Tho, 5 Dec 2026: a line alone was not enough, the old MechDecal soft disc at alpha 0.16 read as
-  nothing); red/blue also tints the body via MPB `_Color`/`_ColorDim`, `ResupplyLocker.BodyTint` 0.2:
+  bright tip + green glow; Tho: the thin white reload arc was ugly) and a green arc on the locker's ground ring.
+  The ground ring (reworked 5 Dec 2026, Tho: on many maps it sank metres underground) = ONE FootRing-shader quad
+  "LockerRing" under RingRoot (`FootRing.SharedQuad` + `SharedMaterial`): translucent team disc
+  (FillAlpha/CenterFill/Falloff from FootRing) + light rim (`ResupplyLocker.RimWidth` 0.09 m, breathes while the
+  doors are open) + the local player's channel arc (`_Progress`, ResupplyColor, `ArcWorldWidth` 0.2 m) + glow on
+  the finish flash. It is anchored at the locker BODY's renderer-bounds base + 0.02 - NOT ground-snapped: the old
+  down-ray skipped the Wall layer, which most generated floors ARE on, so on maps whose floor is not at y 0 the
+  y-0 fallback sank the MechDecal ring underground (Map_Brawl_MvM: floor y 5.13). The shader's `_DepthPull` keeps
+  it drawn on top of the ground and its stencil (NotEqual 64) off the body: the 4 locker mats are
+  `FlatKit/Stylized Surface With Outline` = they write bit 64. The old MechDecal ring is gone.
+  Renders eye-checked (emulated MPB, editor): Map_Brawl_MvM (ring at y 5.14, arc visible, hidden by crates
+  correctly) and SunTemple; red/blue also tints the body via MPB `_Color`/`_ColorDim`, `ResupplyLocker.BodyTint` 0.2:
   Tho, 5 Dec 2026: 0.45 was too strong, the team reads mainly from the ground ring, the body only hints. The grey
   "BackPanel" cube that covered the model's pure-black back (its uvs sit on a black texel) was REMOVED on Tho's ask
   the same day - Setup Prefab now deletes one if present; the back shows black where a camera sees it).
