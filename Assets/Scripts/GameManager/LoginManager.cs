@@ -736,6 +736,7 @@ public class LoginManager : MonoBehaviour
         ReadInt(data, "max_death_time", ref ConfigManager.maxDeathTime);
         ReadPositiveFloat(data, "cart_payload_speed_scale", ref ConfigManager.cartPayloadSpeedScale);
         ReadPositiveFloat(data, "bush_hp", ref ConfigManager.bushHp);
+        ReadPositiveFloat(data, "mvm_tank_hp", ref ConfigManager.mvmTankHp);
         ReadBool(data, "can_get_ticket_by_ads", ref ConfigManager.canGetTicketByAds);
         var offerPacks = ParseItemNames(data, "ticket_offer_packs"); // packs of the banner under "not enough tickets"
         if (offerPacks != null) ConfigManager.ticketOfferPacks = offerPacks;

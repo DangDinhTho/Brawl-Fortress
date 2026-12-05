@@ -23,6 +23,11 @@ public class ConfigManager
     /// clump is torn (rocket 80-100 per shot in Nov 2026: 250 = 3 rockets). Title Data key "bush_hp" (a number, e.g. 300);
     /// missing, malformed or not above 0 keeps 250.</summary>
     public static float bushHp = 250f;
+    /// <summary>Health of the Mann vs Machine tank (wave 2, TankBomb.tankHealth) for a 120 s ride to the bomb hole;
+    /// each map scales it by its own ride time (TankBomb.ApplyConfigHealth, x0.5..2). Title Data key "mvm_tank_hp" (a
+    /// number, e.g. 24000); missing, malformed or not above 0 keeps 20000 (Dec 2026: the scenes' 30000 on every map,
+    /// red almost never won; 20000 = ~170 HP per second of ride, aimed at red winning ~30%, strong teams more).</summary>
+    public static float mvmTankHp = 20000f;
     public static int timeFlagBackHome = 30;
     public static int pricePerCrate = 5;
 

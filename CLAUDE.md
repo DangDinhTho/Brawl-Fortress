@@ -44,7 +44,14 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   the player taps Home),
   `show_inter_die`, `cart_payload_speed_scale` (number, default 1:
   multiplies the Payload cart speed on every map after it is fitted to the track), `bush_hp` (number, default 250:
-  health of one grass clump; explosions / fire tear it at 0; rockets deal 80-100), `free_map` (default missing / null:
+  health of one grass clump; explosions / fire tear it at 0; rockets deal 80-100), `mvm_tank_hp` (number, default
+  **20000**: health of the Mann vs Machine tank for a 120 s ride to the bomb hole; `TankBomb.ApplyConfigHealth` (in
+  Awake: TankBomb is disabled until the wave) scales it by the map's own ride time, track length along the Bezier
+  samples / (CoasterfollowerAdv `speedFactor` 0.008 m per 0.02 s step = 0.4 m/s), clamped x0.5..2, logs `[TankBomb]
+  ride ... -> tank health ...`. Generated MvM tracks ~37-62 m = 93-155 s -> ~15.5k-26k. Dec 2026: the scenes' fixed
+  30000 = red almost never won; Tho wants red to win ~30%, strong teams more. 20000 (~170 HP per s of ride for a red
+  team of 5 players / bots) is an estimate (weapon_stats are only on PlayFab), tune it with the key. Old builds keep
+  30000. Not yet compiled in Unity (MCP was on Fish Sort) nor seen in a match), `free_map` (default missing / null:
   a list of map enum names that become free on top of the default free maps, e.g. `["Map_Brawl_JingleSquare",
   "Map_Brawl_LanternEve"]` for Christmas; a JSON array or names separated by commas; unknown names are skipped; old
   builds do not read this key, so it may list new map ids; free maps show first in PopupSelectMap), `hidden_map` (same
