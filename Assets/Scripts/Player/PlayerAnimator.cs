@@ -325,6 +325,8 @@ public class PlayerAnimator : AnimatorBase
 
     public void PlayTaunt(Taunt taunt)
     {
+        // a pending EndTaunt trigger from the previous taunt would yank the new one out of its state
+        Animator.ResetTrigger("EndTaunt");
         Animator.Play(taunt.ToString());
     }
     

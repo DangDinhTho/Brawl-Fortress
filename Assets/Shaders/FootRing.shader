@@ -25,6 +25,7 @@ Shader "BrawlFortress/FootRing"
         _DashCount ("Dash count", Float) = 14
         _Progress ("Reload arc 0..1 (<0 = off)", Float) = -1
         _ArcColor ("Reload arc colour", Color) = (1, 1, 1, 1)
+        _ArcWidth ("Arc width (uv)", Range(0.005, 0.5)) = 0.12
         _Glow ("Glow 0..1", Range(0, 1)) = 0
         _GlowColor ("Glow colour", Color) = (0.5, 1, 0.6, 1)
         _DepthPull ("Depth pull towards the camera (m)", Range(0, 0.3)) = 0.1
@@ -44,7 +45,7 @@ Shader "BrawlFortress/FootRing"
             #pragma fragment frag
             #include "UnityCG.cginc"
             fixed4 _Color, _ArcColor, _GlowColor;
-            half _FillAlpha, _CenterFill, _Falloff, _RingR, _Width, _RimAlpha, _Dashed, _DashCount, _Progress, _Glow;
+            half _FillAlpha, _CenterFill, _Falloff, _RingR, _Width, _RimAlpha, _Dashed, _DashCount, _Progress, _Glow, _ArcWidth;
             float _DepthPull;
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -98,14 +99,18 @@ Shader "BrawlFortress/FootRing"
                 half rim = rimIn * inside * dash * _RimAlpha * _Color.a;
                 over(col, saturate(_Color.rgb * 1.05 + 0.18), rim);
 
-                // reload progress arc, just outside the circle (off by default: the ammo bar shows the reload)
+                // progress arc just outside the circle: reload (off by default) or the resupply-locker channel.
+                // Width is its own property (_ArcWidth): the resupply arc is drawn much thicker than the rim.
                 if (_Progress >= 0)
                 {
-                    half r2 = _RingR + _Width * 1.5;
-                    half bg = band(d, r2, _Width, aa);
+                    half r2 = _RingR + _ArcWidth * 0.75 + _Width;
+                    half bg = band(d, r2, _ArcWidth, aa);
                     half arc = bg * (1 - smoothstep(_Progress - 0.004, _Progress + 0.004, t));
                     over(col, fixed3(0, 0, 0), bg * 0.35 * (1 - arc));
                     over(col, _ArcColor.rgb, arc * _ArcColor.a);
+                    // bright spot at the arc's head so the sweep reads while it fills
+                    half tip = bg * exp(-pow((t - _Progress) * 30, 2)) * step(0.02, _Progress) * _ArcColor.a;
+                    over(col, saturate(_ArcColor.rgb * 1.4 + 0.35), tip);
                 }
                 return col;
             }

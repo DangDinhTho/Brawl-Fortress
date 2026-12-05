@@ -23,6 +23,9 @@ public class TankBomb : MonoBehaviour
     void Awake()
     {
         ApplyConfigHealth();
+        // Brawl-Stars-style team ellipse under the tank (FootRing needs a TF2Player)
+        if (tankHealth != null && tankHealth.GetComponent<TankFootRing>() == null)
+            tankHealth.gameObject.AddComponent<TankFootRing>().health = tankHealth;
     }
 
     // Start is called before the first frame update

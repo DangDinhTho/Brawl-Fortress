@@ -148,7 +148,13 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   the ring skips those pixels (`Stencil Ref 64 ReadMask 64 Comp NotEqual`). Side effect: the ring may tint the lowest
   ~8 cm of a wall / prop (FlatKit Stylized Surface, no stencil) right next to it. Checked in the editor (SunTemple, solo):
   boots clean, ring on the floor; compiles for Metal / GLES3 / Vulkan; bog / water hole not seen in a match (Tho tests).
-  The Engineer buildings' circle and the sentry's range ring (BuildableMarker) use the same shader. Colours come from OverheadBarStyle so ring and bar match; the reload
+  The Engineer buildings' circle and the sentry's range ring (BuildableMarker) use the same shader. The **MvM tank**
+  (5 Dec 2026) has `TankFootRing` (Assets/Scripts/GameManager, added by `TankBomb.Awake`; FootRing needs a TF2Player):
+  same material / tuning / team colours (blue tank = enemy red for the red team), a CIRCLE (Tho: round, not the first
+  ellipse) of radius = half the longer side of the tank's mesh bounds in its own frame x `FitScale` 1.12 (measured once
+  3 frames after load, the hidden bomb excluded), a child of the tank so it moves with it and `TankBomb.OnDie` hides
+  it, rim x2 (`RimScale`); logs `[TankFootRing] ring radius R m`.
+  Not compiled (MCP was on Fish Sort) nor seen in a match. Colours come from OverheadBarStyle so ring and bar match; the reload
   arc is off (`ShowReloadArc`): the ammo bar shows the reload.
 - **Character effects** (Nov 2026): `CharacterFx` on every character (added next to FootRing) + `BrawlFx` (one shared
   world-space ParticleSystem per kind, fed with Emit; shapes drawn by the shader BrawlFortress/FxParticle through
@@ -242,7 +248,81 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   the grass either (see the toy outline below: the line is now depth tested); only its bar shows over the grass. Checked in the solo match: me in a bush = grass around me faded; the
   teammate's bush unchanged; enemy hidden. Not seen on a phone.
 
-## Attack controls (Brawl Stars style, Nov 2026)
+## Resupply lockers (5 Dec 2026, Tho's ask; compiles, prefab set up, 4 lockers placed + saved on Map_Brawl_SunTemple,
+renders checked. NOT play-tested: Tho tests himself (his call, 5 Dec). Watch for: the prefab's rest pose shows the
+doors OPEN - the Animator's Idle state must hold them closed; scripted solo starts from RunCommand kept falling back
+to Home (room dropped), so test from the normal Home flow)
+- `ResupplyLocker` (Assets/Scripts/Map) on `Assets/Prefabs/Props/ResupplyLocker/ResupplyLocker.prefab` (Tho's model,
+  animator triggers `Open` / `Close`, states Idle -> Open -> Close): a team cabinet at the corners of a team's end.
+  Closed; opens (anim + door sound, every client) while a living character of ITS team is within `range` + `DoorRange`
+  (1.25 + 1 m; Tho: resupply range 2 m too big, 1 m then a touch too small -> `range` 1.25 m, prefab value set by
+  Setup Prefab). A character that
+  stands in `range` `requireSeconds` 3 s (2 felt too quick, Tho; prefab value set by Setup Prefab) and is missing
+  something gets 100%: health (`HealthBase.Buff(1)`),
+  every gun's clip + reserve (`Gun.Buff(1, true)`), Engineer metal (`Wrench.OnBuff` exactly to 200), Spy cloak
+  (`UISpyHUD.BuffWatch(1)` / bot `InvisWatch.Buff(1)`). Players + bots only (`MapMechanics.Characters`), only while the
+  match runs, each client buffs the characters it owns (like WaterHole) - no network message, the doors follow the
+  synced positions on every client. Channel FX: team motes, finish burst at the character AND at the locker doors +
+  `wrench_hit_build_success1` sound, the locker's ground ring flashes bright and fast-pulses 0.9 s (`fxUntil`); the
+  local player's progress = thick GREEN arc on his FootRing (`FootRing.ResupplyProgress` -1 when none, `ResupplyColor`
+  0.35/1/0.5 - Tho asked gold changed to green -, width x`ResupplyArcScale` 3 via the shader's own `_ArcWidth` +
+  bright tip + green glow; Tho: the thin white reload arc was ugly) and the fill of the locker's team-coloured ground ring (MechMesh ring on the FLOOR under the lifted
+  root: RingRoot is ground-snapped by a down-ray that skips Wall/VitualWall - NOTE SunTemple's SandFloor IS on the
+  Wall layer, so that ray misses it and the ring sits at the y-0 fallback, right on the flat floor; inside the ring
+  a translucent team disc exactly like a character's FootRing ("LockerFill": `FootRing.SharedQuad` + `SharedMaterial`,
+  FillAlpha/CenterFill/Falloff from FootRing, `_RimAlpha` 0 since the MechDecal ring is the rim; it glows during the
+  finish flash. Tho, 5 Dec 2026: a line alone was not enough, the old MechDecal soft disc at alpha 0.16 read as
+  nothing); red/blue also tints the body via MPB `_Color`/`_ColorDim`, `ResupplyLocker.BodyTint` 0.2:
+  Tho, 5 Dec 2026: 0.45 was too strong, the team reads mainly from the ground ring, the body only hints. The grey
+  "BackPanel" cube that covered the model's pure-black back (its uvs sit on a black texel) was REMOVED on Tho's ask
+  the same day - Setup Prefab now deletes one if present; the back shows black where a camera sees it).
+  Full = `Needs()` false = no re-channel while standing there.
+- Placement: `Tools/Maps/Resupply Lockers/Setup Prefab` (one-time, re-runnable: FlatKit copies `*_Flat.mat` of the 4
+  Standard mats (template IceProps; since 5 Dec 2026 on `Stylized Surface With Outline`: black 1.2 outline and the
+  `_BFGrade` colour grade like the old characters, values written by `old_char_grade.py apply`), body BoxCollider child "Collider" on the wall layer, carving NavMeshObstacle (the
+  NavMesh bake only collects MeshRenderers, so no rebake), AudioSource, script + sounds, range 1.25, requireSeconds 3,
+  removes the old BackPanel) then
+  `Tools/Maps/Resupply Lockers/Apply To Sun Temple` (4 lockers) or `BrawlMapBuilder.ApplyResupplyLockers(sceneId, 2|4)`:
+  2 = one per team at point-mirrored diagonal corners (red -x / blue +x), 4 = all four corners. Tho's hand-placed
+  red_R is the template (he rejected two earlier schemes: back against the end wall facing the spawns, and the
+  corner-hugging crosswise one): scale `LockerScale` 2.25 (2.0 still too small), root raised `LockerLift` =
+  0.105 x scale (the base sank into the ground; 0.21 was right at 2.0), centre `LockerSpawnGap` 1.7 m outwards
+  along x from the corner-most spawn (3.16 = Tho's hand spot was still too near the corner, he asked further in;
+  a side-wall-ray rule put red_L inside the corner decoration: those meshes have NO collider, nothing geometric
+  catches them), 0.29 m behind the spawn row, doors facing the map's centre line (exact yaw 90 / 270). Slides inward
+  along x when the spot is blocked (CheckBox all layers), on a spawn, or the floor ray (skips Wall) is not flat
+  ("UNVERIFIED-SPOT" in the log = check by eye; collider-less decor still needs an eye check). Root
+  "ResupplyLockers" is replaced on re-run (hand nudges are lost). Red end = z < 0.
+- **Bots** (5 Dec 2026, Tho): `Tools/Maps/Resupply Lockers/Add Bot Patrol Points` (also run by Apply; works on the
+  OPEN scene so hand nudges survive) puts one patrol point at each locker's `StandPoint` (in front of the doors, in
+  range) under root "LockerPatrolPoints" and appends them to `MapManager.PathPoints` (re-runnable, dead entries
+  stripped; SunTemple: 17 -> 21, all on the NavMesh with complete paths). And `BotResupply`
+  (Assets/Scripts/AIAction, added at runtime by `FindRandomTarget` - no new field to wire in the behaviour tree
+  assets): under `LowFraction` 0.2 of max health OR of a gun's total ammo ((clip+reserve)/(clipSize+inventorySize),
+  only guns with inventorySize > 0) the bot rolls ONCE per low episode and with `RetreatChance` 0.4 walks to
+  `ResupplyLocker.Nearest(team, pos)` and stands at its StandPoint until `Needs` is false, death or `GiveUpSeconds`
+  20 (a failed roll holds until it is back above the threshold). Only steers the patrol branch: an enemy in sight
+  (hasEnemy) still wins, mode tasks (flag / cart / Koth / MvM) untouched, runs on the bot's owner (master) only,
+  no network message. `Needs` / `Weapons` are public now; NOT seen in Play mode.
+- SunTemple final spots (top renders checked, ring circles all complete): red_L -10.90 / red_R 10.57 / blue_R 9.05 (slid 3 steps off the corner rock at 12.8),
+  z +-19.25..19.90; blue_L hand-nudged AGAIN to (-12.30, 17.45) - at the rule spot (-12.89, 18.56) the ring's back
+  quarter ran under the collider-less corner bank (every re-run of Apply needs this eye check; its spawn gap is
+  1.38 m, just under the placer's own 1.4 margin, fine by eye).
+- **All maps** (5 Dec 2026, Tho's ask): menu `Tools/Maps/Resupply Lockers/Apply To All Maps` /
+  `BrawlMapBuilder.ApplyResupplyLockersBatch(start, count)` (~14 maps per MCP call; skips SunTemple = hand-tuned)
+  placed lockers on all 124 build maps. Rules (`ApplyResupplyLockersAuto`): spawns = `MapManager.teamPos[0]/[1]`
+  leaves; mode via reflection on `ConfigManager.DefaultTicketCosts`; **JungleBoss / Zombie / MvM maps get RED
+  lockers only** (teamPos[1] spawns the monsters there); a team spread under `SmallSpread` 14 m = 2 diagonal
+  lockers (red L / blue R), else 4 corners; any corner failure -> mid-side pair on the side walls facing each
+  other (Tho allowed both); every locker must pass: CheckBox not blocked, >= 1.4 m off every spawn, flat floor,
+  inside the spawn bbox + margin, StandPoint on the NavMesh with a complete path from a team spawn — else all
+  removed + "FLAG" in the log. Result: 121 auto + SunTemple; **BrawlScene_2 + Map_Brawl_Koth** (same Bamboo
+  layout) FLAGged (spawns every ~2.4 m keep every corner slide within 1.4 m of one; the rule's mid-side ray spots
+  blocked) -> placed by grid scan as a mid-side pair facing each other: red (-10.0, -0.5) yaw 90 / blue
+  (10.8, 0.5) yaw 270, ~10 m from the Koth point. Gotcha: the Bamboo water troughs are DECOR with no collider —
+  the first diagonal spots stood in the water; the hand pass rejects spots within 1.6 m of a renderer named
+  water/pond/pool/river. Patrol points added on every map with lockers. Renders eye-checked only on SunTemple,
+  Map_Brawl_MvM, BrawlScene_2, Map_Brawl_Koth; no map play-tested.
 - The right-hand stick in a match (`Arena.unity`, Canvas/PlayerControllerGroup/Attack Joystick) is an `AttackJoystick`
   (Assets/Scripts/Player, subclass of the Joystick Pack's `Joystick`, whose `OnDrag` / `input` / `handle` / `canvas`
   were opened up for it). The drag is measured from the touch point, so a tap anywhere on the button is a tap.
@@ -299,7 +379,9 @@ Balance and switches live in Title Data; the code has fallbacks. Keys in use (no
   width 0; `Stylized Surface` also `#define BF_GRADE` with the same properties), MvM robots (Resources/Characters/Robot), zombies
   (Resources/Characters/Zombies) and the MvM tank (Models/train/tank*.mat + Models/Flag/tankbody2.mat, which the
   Payload cart shares: the cart changes too), Engineer buildings (Resources/Buildables: sentry 1-3, dispenser,
-  teleporters, toolbox; 14 materials, already black 1.2 outlines; they are the same in old and toy mode, so the toy mode
+  teleporters, toolbox; 14 materials, already black 1.2 outlines), the Resupply Locker (4 `*_Flat.mat`, moved from
+  `Stylized Surface` to the Outline shader, outline red -> black 1.2; the team MPB tint still on top); buildings and
+  locker are the same in old and toy mode, so the toy mode
   gets the grade on them too). Robot textures are darker than the classes' (no BrightPort pass); the
   grade barely brightens them. Toy bosses (ToyCharacter shader) unchanged. Seen by Tho in Unity (classes, ok); the
   bosses / robots / zombies / tank not yet; mobile compile not checked.

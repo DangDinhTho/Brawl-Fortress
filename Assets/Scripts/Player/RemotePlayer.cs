@@ -303,28 +303,36 @@ public class RemotePlayer : MonoBehaviour
     private bool tauntEnding;
     private Taunt nextTaunt;
     private Action nexttauntCallBack;
+    private Coroutine tauntRoutine;
     private void PlayNextTaunt()
     {
-        if (nextTaunt == Taunt.None || currentTaunt != Taunt.None) return;
-        PlayTaunt(nextTaunt, nexttauntCallBack);
+        if (nextTaunt == Taunt.None) return;
+        if (currentTaunt != Taunt.None || tauntEnding) return;
+        Taunt taunt = nextTaunt;
+        Action callback = nexttauntCallBack;
         nextTaunt = Taunt.None;
         nexttauntCallBack = null;
+        if (player != null && player.healthManager.death)
+        {
+            callback?.Invoke(); // the queued taunt is dropped: let a waiting caller (bot) move on
+            return;
+        }
+        PlayTaunt(taunt, callback);
     }
 
 
     public void PlayTaunt(Taunt taunt, Action CallOnFinish = null)
     {
-        if (taunt == currentTaunt) return;
         if (currentTaunt != Taunt.None)
         {
+            if (taunt == currentTaunt && !tauntEnding) return;
+            nexttauntCallBack?.Invoke(); // an already queued taunt is replaced: its caller moves on
             nextTaunt = taunt;
             nexttauntCallBack = CallOnFinish;
-            if (tauntEnding) return;
-            OnTauntFinish += PlayNextTaunt;
             EndTaunt();
             return;
         }
-        
+
         this.currentTaunt = taunt;
         //tPSLookAt.enabled = false;
 
@@ -339,23 +347,25 @@ public class RemotePlayer : MonoBehaviour
             }
         }
 
-        StartCoroutine(PlayTauntLate(taunt));
+        tauntRoutine = StartCoroutine(PlayTauntLate(taunt));
     }
 
     public void EndTaunt()
     {
         if(currentTaunt == Taunt.None || tauntEnding) return;
         tauntEnding = true;
+        if (tauntRoutine != null)
+        {
+            StopCoroutine(tauntRoutine); // the old taunt's auto-end must not fire into the next taunt
+            tauntRoutine = null;
+        }
         TauntConfig config = ConfigManager.GetTauntConfig(currentTaunt);
         playerAnimator.EndTaunt();
-        
-        
+
+
 
         var audioSource = transform.GetComponentInChildren<AudioSource>();
         if (audioSource != null) audioSource.Stop();
-
-        if (gameObject.activeInHierarchy)
-            StartCoroutine(EndTauntLate(config));
 
         if (player != null)
         {
@@ -365,7 +375,29 @@ public class RemotePlayer : MonoBehaviour
                 player.playerNetwork.SyncTaunt(false, currentTaunt);
             }
         }
-        
+
+        if (gameObject.activeInHierarchy)
+            StartCoroutine(EndTauntLate(config));
+        else
+        {
+            // no coroutine can run: finish synchronously so the taunt state never gets stuck
+            if (config.equipItemId != ItemId.None)
+                Unequip(config.equipItemId);
+            FinishTauntState();
+        }
+    }
+
+    // Resets the taunt state, then fires the finish callbacks and any queued taunt.
+    // Callbacks run on a clean state, so a taunt they start is not wiped afterwards.
+    private void FinishTauntState()
+    {
+        currentTaunt = Taunt.None;
+        tauntEnding = false;
+        Action callback = OnTauntFinish;
+        OnTauntFinish = null;
+        callback?.Invoke();
+        if (gameObject.activeInHierarchy)
+            PlayNextTaunt();
     }
 
     IEnumerator PlayTauntLate(Taunt taunt)
@@ -400,7 +432,12 @@ public class RemotePlayer : MonoBehaviour
         if (!config.loop)
         {
             yield return new WaitForSeconds(config.time);
+            tauntRoutine = null;
             EndTaunt();
+        }
+        else
+        {
+            tauntRoutine = null;
         }
     }
 
@@ -445,12 +482,9 @@ public class RemotePlayer : MonoBehaviour
             player.audioSource.Stop();
         }
 
-        currentTaunt = Taunt.None;
         //if (player != null && !player.isMainPlayer)
         //    tPSLookAt.enabled = true;
-        OnTauntFinish?.Invoke();
-        OnTauntFinish = null;
-        tauntEnding = false;
+        FinishTauntState();
     }
 
     private ItemType itemWeaponShow;

@@ -24,7 +24,8 @@ SURFACE = "bee44b4a58655ee4cbff107302a3e131"   # FlatKit/Stylized Surface (old b
 OTHER_PREFABS = ["Resources/Characters/Boss/Boss_Hale.prefab", "Resources/Characters/Boss/Boss_Yeti.prefab"] + \
     ["Resources/Characters/Robot/bot_%s.prefab" % c for c in ("demoman", "engineer", "heavy", "pyro", "scout", "sniper", "soldier", "spy")] + \
     ["Resources/Characters/Zombies/zombie_%s.prefab" % c for c in ("demoman", "engineer", "heavy", "medic", "pyro", "scout", "sniper", "soldier", "spy")] + \
-    ["Resources/Buildables/%s.prefab" % b for b in ("Sentry", "Dispenser", "TeleporterEnter", "TeleporterExit")]   # Engineer buildings (old AND toy mode: not swapped per model)
+    ["Resources/Buildables/%s.prefab" % b for b in ("Sentry", "Dispenser", "TeleporterEnter", "TeleporterExit")] + \
+    ["Prefabs/Props/ResupplyLocker/ResupplyLocker.prefab"]   # Engineer buildings (old AND toy mode: not swapped per model) + resupply locker
 TANK_MATS = ["Models/train/tankbody1.mat", "Models/train/tankbody2.mat", "Models/train/tankbody1_damage1.mat",
              "Models/train/tank_tracks.mat", "Models/train/tank_eye.mat", "Models/Flag/tankbody2.mat"]
 

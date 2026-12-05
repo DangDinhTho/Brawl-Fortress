@@ -30,6 +30,14 @@ public class FootRing : MonoBehaviour
     public static float Width = 0.05f, Alpha = 1f, FillAlpha = 0.6f, CenterFill = 0.15f, Falloff = 1.4f, RimAlpha = 0.95f;
     /// <summary>Reload arc around the local player's ring (off: the ammo bar shows it).</summary>
     public static bool ShowReloadArc = false;
+    /// <summary>Resupply-locker channel progress of the local player (0..1; -1 none). Set every frame by
+    /// ResupplyLocker while he stands at a locker of his team; drawn as a thick gold arc around his ring
+    /// (ResupplyColor, ResupplyArcScale x the rim width) with a gold glow while it fills.</summary>
+    public static float ResupplyProgress = -1f;
+    /// <summary>Resupply arc colour and its width as a multiple of the rim width (the white reload arc was too thin;
+    /// Tho then asked for green instead of gold).</summary>
+    public static Color ResupplyColor = new Color(0.35f, 1f, 0.5f, 0.95f);
+    public static float ResupplyArcScale = 3f;
     /// <summary>Circle radius = hit collider radius x RadiusScale (m). Boss measure limits, and the radius used until measured.</summary>
     public static float RadiusScale = 1.9f, BossRadiusScale = 1f, MinRadius = 0.35f, MaxRadius = 2f, DefaultRadius = 0.5f;
     static readonly int CenterFillId = Shader.PropertyToID("_CenterFill");
@@ -84,6 +92,12 @@ public class FootRing : MonoBehaviour
 
     static Mesh quad;
     static Material material;
+    /// <summary>The shared flat quad + material, for other ground circles drawn in this style (ResupplyLocker).</summary>
+    public static Mesh SharedQuad { get { if (quad == null) quad = BuildQuad(); return quad; } }
+    public static Material SharedMaterial
+    {
+        get { if (material == null) material = Resources.Load<Material>("Materials/FootRing"); return material; }
+    }
     static Mesh bakeMesh;
     static readonly List<SkinnedMeshRenderer> skins = new List<SkinnedMeshRenderer>();
     static readonly List<Vector3> verts = new List<Vector3>();
@@ -96,6 +110,7 @@ public class FootRing : MonoBehaviour
     static readonly int DashCountId = Shader.PropertyToID("_DashCount");
     static readonly int ProgressId = Shader.PropertyToID("_Progress");
     static readonly int ArcColorId = Shader.PropertyToID("_ArcColor");
+    static readonly int ArcWidthId = Shader.PropertyToID("_ArcWidth");
     static readonly int GlowId = Shader.PropertyToID("_Glow");
     static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
     static readonly int OutlineId = Shader.PropertyToID("_Outline");
@@ -246,14 +261,15 @@ public class FootRing : MonoBehaviour
         c.a = Alpha * visible;
 
         float progress = -1f, glowTarget = 0f;
-        bool dashed = false, uber = false;
+        bool dashed = false, uber = false, resupply = false;
         if (self)
         {
             var gun = player.FPSPlayer != null ? player.FPSPlayer.currWeapon as Gun : null;
             if (gun != null && ShowReloadArc) progress = gun.ReloadProgress;
+            if (ResupplyProgress >= 0f) { progress = ResupplyProgress; resupply = true; }   // the locker's channel wins over the reload
             dashed = stealth != null && stealth.InBush;
             uber = Ubercharged;
-            if (uber || IsHealed(player)) glowTarget = 1f;
+            if (uber || resupply || IsHealed(player)) glowTarget = 1f;
         }
         if (boss) { c = BossColor; c.a = Alpha * visible; dashed = true; glowTarget = 1f; }
         glow = Mathf.MoveTowards(glow, glowTarget, Time.deltaTime * 4f);
@@ -271,10 +287,11 @@ public class FootRing : MonoBehaviour
         mpb.SetFloat(DashedId, dashed ? 1f : 0f);
         mpb.SetFloat(DashCountId, boss ? BossDashCount : DashCount);
         mpb.SetFloat(ProgressId, progress);
-        var rc = ReloadColor; rc.a *= visible;
+        var rc = resupply ? ResupplyColor : ReloadColor; rc.a *= visible;
         mpb.SetColor(ArcColorId, rc);
+        mpb.SetFloat(ArcWidthId, Width * (resupply ? ResupplyArcScale : 1.5f) / half);
         mpb.SetFloat(GlowId, glow * pulse * visible);
-        mpb.SetColor(GlowColorId, boss ? BossGlowColor : uber ? UberGlowColor : HealGlowColor);
+        mpb.SetColor(GlowColorId, boss ? BossGlowColor : uber ? UberGlowColor : resupply ? ResupplyColor : HealGlowColor);
         rend.SetPropertyBlock(mpb);
     }
 
