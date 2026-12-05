@@ -366,6 +366,17 @@ to Home (room dropped), so test from the normal Home flow)
   stays toy-shaded. With old models ToyCharacterSet is never loaded (it references all toy prefabs).
 - Editor: `Tools/Characters/Use Old Characters In Play Mode` / `Use New Characters In Play Mode` force one side (both off
   = the remote value). Compiled; NOT yet seen in Play mode (MCP was on Fish Sort) nor on a phone.
+- **Items equipped late ballooned x1.5 on the old models** (5 Dec 2026, Tho's screenshot: Sky Scourge in the workshop
+  popup, chest plate and collar puffed): `RemotePlayer.LateUpdate` widens `spine1` (bip_spine_1) by the hard-coded
+  `bodyScale` 1.5 every frame (Tho's broad-shoulder look, first commit), and `AlignBones.Setup` copies each character
+  bone's CURRENT localScale into the item bone it parents UNDER that bone - an item equipped after the first frame
+  (workshop / loadout popup preview, a taunt prop mid-match) read 1.5 and got it twice: 1.5 x 1.5 = x2.25 at the chest.
+  Equips in the character's first frame (Home loadout, match spawn) ran before LateUpdate and were fine, which is why
+  it only showed in the popups. Fix in `RemotePlayer.Equipt`: spine1 is snapped back to its prefab rest scale
+  (`spine1Rest`, taken in Awake; Demoman's rest is 1.5) around `EquipmentItem.Init`, so a late equip matches a
+  first-frame equip; LateUpdate widens it again the same frame. Toys unaffected (AlignBones ignores bone scales on
+  toys). Shown by A/B editor renders (scratchpad menu_pose/bug_vs_fixed_side.png); Tho confirmed B. Not play-tested in
+  the real popup.
 - **Old characters' colours like Tho's Demoman** (5 Dec 2026): `FlatKit/Stylized Surface With Outline` has an opt-in
   texture grade, `_BFGrade` 1 (toggle "Brawl Colour Grade"; a uniform branch, NOT a keyword: a keyword doubled the
   surface shader's variants and the import took > 15 min), `BFGrade` in DustyroomStylizedLighting.cginc (keep it if FlatKit

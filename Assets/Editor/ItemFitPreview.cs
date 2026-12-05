@@ -23,6 +23,7 @@ public static class ItemFitPreview
         ("Demoman", "demoman_gaelic_garb"),
         ("Medic", "medic_colonel_coat"),
         ("Medic", "medic_wintercoat_s01"),
+        ("Medic", "medic_scourge_of_the_sky"),   // Tho, 5 Dec 2026: bulges at the chest on the OLD Medic in Home
         ("Heavy", "heavy_commissars_coat"),
         ("Spy", "spy_chicago_overcoat"),
         ("Sniper", "sniper_down_tundra_coat"),

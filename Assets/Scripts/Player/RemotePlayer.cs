@@ -44,7 +44,8 @@ public class RemotePlayer : MonoBehaviour
     public BodyElement[] bodyElements;
     public Transform spine1;
     private float bodyScale = 1.5f;
-    
+    private Vector3 spine1Rest = Vector3.one; // spine1's prefab scale, before LateUpdate's bodyScale widening
+
     private void OnValidate()
     {
         playerAnimator = GetComponent<PlayerAnimator>();
@@ -54,6 +55,7 @@ public class RemotePlayer : MonoBehaviour
 
     private void Awake()
     {
+        if (spine1 != null) spine1Rest = spine1.localScale;
         for(int i = 0; i < aimsPointInput.Length; i++)
         {
             aimPoints.Add(aimsPointInput[i].weaponType, aimsPointInput[i].aimPoint);
@@ -235,7 +237,15 @@ public class RemotePlayer : MonoBehaviour
             EquipmentItem equipmentItem = item.GetComponent<EquipmentItem>();
 
             Team team = player != null ? player.team : HomeManager.instance.team;
+            // AlignBones copies each character bone's CURRENT localScale into the item bone it parents under it, so an
+            // item equipped after the first frame (workshop / loadout preview, a taunt prop mid-match) read spine1
+            // already widened by LateUpdate's bodyScale and got it TWICE: 1.5 x 1.5 = x2.25 at the chest (Tho, 5 Dec
+            // 2026: coats ballooned in the workshop popup on the old models). Equip with spine1 at its rest scale,
+            // like the equips of the character's first frame; LateUpdate widens it again right after.
+            Vector3 spine1Now = spine1 != null ? spine1.localScale : Vector3.one;
+            if (spine1 != null) spine1.localScale = spine1Rest;
             equipmentItem.Init(remoteBone, team, slot < ItemType.WEAPON); // cosmetics are fitted to a toy body, weapons are not
+            if (spine1 != null) spine1.localScale = spine1Now;
             equipmentItems.Add(itemId, item);
             
         }
